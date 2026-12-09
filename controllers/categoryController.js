@@ -1,0 +1,161 @@
+const Category = require('../models/Category');
+const Product = require('../models/Product');
+const { slugify } = require('../utils/helpers');
+
+const normalizeStatusFlags = (body, existing = null) => {
+  let status = body.status;
+  let isActive = body.isActive;
+
+  if (status && ['available', 'coming_soon', 'hidden'].includes(status)) {
+    isActive = status !== 'hidden';
+  } else if (isActive !== undefined) {
+    status = isActive ? (existing?.status === 'coming_soon' ? 'coming_soon' : 'available') : 'hidden';
+  } else if (!existing) {
+    status = 'available';
+    isActive = true;
+  }
+
+  return { status, isActive };
+};
+
+exports.getCategories = async (req, res, next) => {
+  try {
+    const filter =
+      req.query.all === 'true'
+        ? {}
+        : { isActive: true, status: { $ne: 'hidden' } };
+
+    const [categories, productCounts] = await Promise.all([
+      Category.find(filter)
+        .populate('parentCategory', 'name slug')
+        .sort({ displayOrder: 1, name: 1 })
+        .lean(),
+      Product.aggregate([{ $group: { _id: '$category', count: { $sum: 1 } } }]),
+    ]);
+
+    const countMap = {};
+    productCounts.forEach((row) => {
+      if (row._id) countMap[String(row._id)] = row.count;
+    });
+
+    const enriched = categories.map((c) => ({
+      ...c,
+      status: c.status || (c.isActive ? 'available' : 'hidden'),
+      productCount: countMap[String(c._id)] || 0,
+    }));
+
+    res.json({ categories: enriched });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.getCategoryBySlug = async (req, res, next) => {
+  try {
+    const category = await Category.findOne({ slug: req.params.slug.toLowerCase() }).populate(
+      'parentCategory',
+      'name slug'
+    );
+    if (!category) return res.status(404).json({ message: 'Category not found' });
+    res.json({ category });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.createCategory = async (req, res, next) => {
+  try {
+    const {
+      name,
+      slug,
+      description,
+      image,
+      parentCategory,
+      displayOrder,
+      showInNavbar,
+      showOnHome,
+      seoTitle,
+      seoDescription,
+    } = req.body;
+    if (!name || !name.trim()) return res.status(400).json({ message: 'Category name is required' });
+
+    const finalSlug = slug && slug.trim() ? slugify(slug) : slugify(name);
+    const { status, isActive } = normalizeStatusFlags(req.body);
+
+    const category = await Category.create({
+      name: name.trim(),
+      slug: finalSlug,
+      description: description || '',
+      image: image || '',
+      parentCategory: parentCategory && String(parentCategory).trim() ? parentCategory : null,
+      status,
+      displayOrder: Number(displayOrder) || 0,
+      isActive,
+      showInNavbar: showInNavbar !== undefined ? showInNavbar : true,
+      showOnHome: showOnHome !== undefined ? showOnHome : true,
+      seoTitle: seoTitle || '',
+      seoDescription: seoDescription || '',
+    });
+    await category.populate('parentCategory', 'name slug');
+    res.status(201).json({ category });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.updateCategory = async (req, res, next) => {
+  try {
+    const existing = await Category.findById(req.params.id);
+    if (!existing) return res.status(404).json({ message: 'Category not found' });
+
+    const updates = { ...req.body };
+    if (updates.slug) updates.slug = slugify(updates.slug);
+
+    if ('parentCategory' in updates) {
+      if (!updates.parentCategory || !String(updates.parentCategory).trim()) {
+        updates.parentCategory = null;
+      } else if (String(updates.parentCategory) === String(req.params.id)) {
+        return res.status(400).json({ message: 'A category cannot be its own parent.' });
+      }
+    }
+
+    const { status, isActive } = normalizeStatusFlags(req.body, existing);
+    if (status !== undefined) updates.status = status;
+    if (isActive !== undefined) updates.isActive = isActive;
+
+    const category = await Category.findByIdAndUpdate(req.params.id, updates, {
+      returnDocument: 'after',
+      runValidators: true,
+    }).populate('parentCategory', 'name slug');
+
+    res.json({ category });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.deleteCategory = async (req, res, next) => {
+  try {
+    const [linkedProducts, linkedChildren] = await Promise.all([
+      Product.countDocuments({ category: req.params.id }),
+      Category.countDocuments({ parentCategory: req.params.id }),
+    ]);
+
+    if (linkedProducts > 0) {
+      return res
+        .status(400)
+        .json({ message: `Cannot delete: ${linkedProducts} product(s) are assigned to this category.` });
+    }
+    if (linkedChildren > 0) {
+      return res
+        .status(400)
+        .json({ message: `Cannot delete: ${linkedChildren} sub-category(ies) belong to this category.` });
+    }
+
+    const category = await Category.findByIdAndDelete(req.params.id);
+    if (!category) return res.status(404).json({ message: 'Category not found' });
+    res.json({ message: 'Category deleted successfully' });
+  } catch (err) {
+    next(err);
+  }
+};

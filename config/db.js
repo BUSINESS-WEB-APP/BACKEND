@@ -1,9 +1,16 @@
+const dns = require('dns');
 const mongoose = require('mongoose');
 
 const connectDB = async () => {
   const uri = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/rawform_ecommerce';
+  if (uri.startsWith('mongodb+srv://')) {
+    const servers = dns.getServers();
+    if (!servers.length || servers.every((s) => s === '127.0.0.1' || s === '::1')) {
+      dns.setServers(['8.8.8.8', '1.1.1.1']);
+    }
+  }
   try {
-    const conn = await mongoose.connect(uri);
+    const conn = await mongoose.connect(uri, { family: 4 });
     console.log(`MongoDB Connected: ${conn.connection.host} (${conn.connection.name})`);
   } catch (err) {
     console.error(`MongoDB Connection Error: ${err.message}`);

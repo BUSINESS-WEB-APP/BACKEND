@@ -1,5 +1,6 @@
 const User = require('../models/User');
 const { generateToken } = require('../utils/helpers');
+const { invalidateUserCache } = require('../middleware/auth');
 
 exports.register = async (req, res, next) => {
   try {
@@ -11,7 +12,7 @@ exports.register = async (req, res, next) => {
       return res.status(400).json({ message: 'Password must be at least 6 characters' });
     }
 
-    const exists = await User.findOne({ email: email.toLowerCase() });
+    const exists = await User.exists({ email: email.toLowerCase() });
     if (exists) {
       return res.status(409).json({ message: 'An account with this email already exists' });
     }
@@ -43,6 +44,7 @@ exports.register = async (req, res, next) => {
         role: user.role,
         addresses: user.addresses,
         wishlist: user.wishlist,
+        notifications: user.notifications,
       },
     });
   } catch (err) {
@@ -57,7 +59,9 @@ exports.login = async (req, res, next) => {
       return res.status(400).json({ message: 'Email and password are required' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    const user = await User.findOne({ email: email.toLowerCase() })
+      .select('+password')
+      .populate('wishlist');
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
@@ -65,8 +69,8 @@ exports.login = async (req, res, next) => {
       return res.status(403).json({ message: 'Account disabled. Contact support@rawform.in.' });
     }
 
-    user.lastLogin = new Date();
-    await user.save();
+    User.updateOne({ _id: user._id }, { $set: { lastLogin: new Date() } }).catch(() => {});
+    invalidateUserCache(user._id);
 
     const token = generateToken(user._id, user.role);
     res.json({
@@ -79,6 +83,7 @@ exports.login = async (req, res, next) => {
         role: user.role,
         addresses: user.addresses,
         wishlist: user.wishlist,
+        notifications: user.notifications,
       },
     });
   } catch (err) {
@@ -104,8 +109,8 @@ exports.adminLogin = async (req, res, next) => {
       return res.status(403).json({ message: 'Administrator account is disabled' });
     }
 
-    user.lastLogin = new Date();
-    await user.save();
+    User.updateOne({ _id: user._id }, { $set: { lastLogin: new Date() } }).catch(() => {});
+    invalidateUserCache(user._id);
 
     const token = generateToken(user._id, user.role);
     res.json({
@@ -125,7 +130,7 @@ exports.adminLogin = async (req, res, next) => {
 
 exports.getMe = async (req, res, next) => {
   try {
-    const user = await User.findById(req.user._id).populate('wishlist');
+    const user = await User.findById(req.user._id).populate('wishlist').lean();
     res.json({ user });
   } catch (err) {
     next(err);
@@ -155,7 +160,8 @@ exports.updateProfile = async (req, res, next) => {
     }
 
     await user.save();
-    const clean = await User.findById(user._id).populate('wishlist');
+    invalidateUserCache(user._id);
+    const clean = await User.findById(user._id).populate('wishlist').lean();
     res.json({ message: 'Profile updated successfully', user: clean });
   } catch (err) {
     next(err);
@@ -188,6 +194,7 @@ exports.addAddress = async (req, res, next) => {
     });
 
     await user.save();
+    invalidateUserCache(user._id);
     res.status(201).json({ addresses: user.addresses });
   } catch (err) {
     next(err);
@@ -206,6 +213,7 @@ exports.updateAddress = async (req, res, next) => {
 
     Object.assign(addr, req.body);
     await user.save();
+    invalidateUserCache(user._id);
     res.json({ addresses: user.addresses });
   } catch (err) {
     next(err);
@@ -223,6 +231,7 @@ exports.deleteAddress = async (req, res, next) => {
       user.addresses[0].isDefault = true;
     }
     await user.save();
+    invalidateUserCache(user._id);
     res.json({ addresses: user.addresses });
   } catch (err) {
     next(err);
@@ -242,6 +251,7 @@ exports.toggleWishlist = async (req, res, next) => {
       added = true;
     }
     await user.save();
+    invalidateUserCache(user._id);
     await user.populate('wishlist');
     res.json({ added, wishlist: user.wishlist });
   } catch (err) {
@@ -254,6 +264,7 @@ exports.markNotificationsRead = async (req, res, next) => {
     const user = await User.findById(req.user._id);
     user.notifications.forEach((n) => (n.isRead = true));
     await user.save();
+    invalidateUserCache(user._id);
     res.json({ notifications: user.notifications });
   } catch (err) {
     next(err);
@@ -309,6 +320,7 @@ exports.resetPassword = async (req, res, next) => {
     user.resetCode = undefined;
     user.resetCodeExpires = undefined;
     await user.save();
+    invalidateUserCache(user._id);
 
     res.json({ message: 'Password reset successfully. You can now sign in.' });
   } catch (err) {

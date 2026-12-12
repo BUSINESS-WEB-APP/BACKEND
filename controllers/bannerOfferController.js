@@ -1,12 +1,35 @@
 const Banner = require('../models/Banner');
 const Offer = require('../models/Offer');
+const cache = require('../utils/cache');
+
+const invalidateBannerOfferCaches = () => {
+  cache.invalidatePrefix('banners:');
+  cache.invalidatePrefix('offers:');
+  cache.del('storefront:bootstrap');
+};
 
 // BANNERS
 exports.getBanners = async (req, res, next) => {
   try {
-    const filter = req.query.all === 'true' ? {} : { isActive: true };
-    if (req.query.placement) filter.placement = req.query.placement;
-    const banners = await Banner.find(filter).sort({ displayOrder: 1, createdAt: -1 });
+    const isAll = req.query.all === 'true';
+    const placement = req.query.placement || '';
+    if (!isAll) {
+      const cacheKey = `banners:${placement || 'active'}`;
+      const cached = cache.get(cacheKey);
+      if (cached) {
+        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        return res.json({ banners: cached });
+      }
+    }
+
+    const filter = isAll ? {} : { isActive: true };
+    if (placement) filter.placement = placement;
+    const banners = await Banner.find(filter).sort({ displayOrder: 1, createdAt: -1 }).lean();
+
+    if (!isAll) {
+      cache.set(`banners:${placement || 'active'}`, banners, 60000);
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    }
     res.json({ banners });
   } catch (err) {
     next(err);
@@ -16,6 +39,7 @@ exports.getBanners = async (req, res, next) => {
 exports.createBanner = async (req, res, next) => {
   try {
     const banner = await Banner.create(req.body);
+    invalidateBannerOfferCaches();
     res.status(201).json({ banner });
   } catch (err) {
     next(err);
@@ -24,8 +48,12 @@ exports.createBanner = async (req, res, next) => {
 
 exports.updateBanner = async (req, res, next) => {
   try {
-    const banner = await Banner.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+    const banner = await Banner.findByIdAndUpdate(req.params.id, req.body, {
+      returnDocument: 'after',
+      runValidators: true,
+    });
     if (!banner) return res.status(404).json({ message: 'Banner not found' });
+    invalidateBannerOfferCaches();
     res.json({ banner });
   } catch (err) {
     next(err);
@@ -36,6 +64,7 @@ exports.deleteBanner = async (req, res, next) => {
   try {
     const banner = await Banner.findByIdAndDelete(req.params.id);
     if (!banner) return res.status(404).json({ message: 'Banner not found' });
+    invalidateBannerOfferCaches();
     res.json({ message: 'Banner deleted' });
   } catch (err) {
     next(err);
@@ -45,8 +74,25 @@ exports.deleteBanner = async (req, res, next) => {
 // OFFERS
 exports.getOffers = async (req, res, next) => {
   try {
-    const filter = req.query.all === 'true' ? {} : { isActive: true };
-    const offers = await Offer.find(filter).populate('applicableCategories', 'name slug').sort({ createdAt: -1 });
+    const isAll = req.query.all === 'true';
+    if (!isAll) {
+      const cached = cache.get('offers:active');
+      if (cached) {
+        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        return res.json({ offers: cached });
+      }
+    }
+
+    const filter = isAll ? {} : { isActive: true };
+    const offers = await Offer.find(filter)
+      .populate('applicableCategories', 'name slug')
+      .sort({ createdAt: -1 })
+      .lean();
+
+    if (!isAll) {
+      cache.set('offers:active', offers, 60000);
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    }
     res.json({ offers });
   } catch (err) {
     next(err);
@@ -57,6 +103,7 @@ exports.createOffer = async (req, res, next) => {
   try {
     const offer = await Offer.create(req.body);
     await offer.populate('applicableCategories', 'name slug');
+    invalidateBannerOfferCaches();
     res.status(201).json({ offer });
   } catch (err) {
     next(err);
@@ -65,11 +112,12 @@ exports.createOffer = async (req, res, next) => {
 
 exports.updateOffer = async (req, res, next) => {
   try {
-    const offer = await Offer.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true }).populate(
-      'applicableCategories',
-      'name slug'
-    );
+    const offer = await Offer.findByIdAndUpdate(req.params.id, req.body, {
+      returnDocument: 'after',
+      runValidators: true,
+    }).populate('applicableCategories', 'name slug');
     if (!offer) return res.status(404).json({ message: 'Offer not found' });
+    invalidateBannerOfferCaches();
     res.json({ offer });
   } catch (err) {
     next(err);
@@ -80,6 +128,7 @@ exports.deleteOffer = async (req, res, next) => {
   try {
     const offer = await Offer.findByIdAndDelete(req.params.id);
     if (!offer) return res.status(404).json({ message: 'Offer not found' });
+    invalidateBannerOfferCaches();
     res.json({ message: 'Offer deleted' });
   } catch (err) {
     next(err);

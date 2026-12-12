@@ -20,4 +20,6 @@ const bannerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+bannerSchema.index({ isActive: 1, placement: 1, displayOrder: 1 });
+
 module.exports = mongoose.model('Banner', bannerSchema);

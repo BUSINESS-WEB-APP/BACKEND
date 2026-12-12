@@ -1,6 +1,7 @@
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const { slugify } = require('../utils/helpers');
+const cache = require('../utils/cache');
 
 const normalizeStatusFlags = (body, existing = null) => {
   let status = body.status;
@@ -18,12 +19,24 @@ const normalizeStatusFlags = (body, existing = null) => {
   return { status, isActive };
 };
 
+const invalidateCategoryCaches = () => {
+  cache.del('categories:public');
+  cache.del('storefront:bootstrap');
+  cache.invalidatePrefix('products:');
+};
+
 exports.getCategories = async (req, res, next) => {
   try {
-    const filter =
-      req.query.all === 'true'
-        ? {}
-        : { isActive: true, status: { $ne: 'hidden' } };
+    const isAll = req.query.all === 'true';
+    if (!isAll) {
+      const cached = cache.get('categories:public');
+      if (cached) {
+        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        return res.json({ categories: cached });
+      }
+    }
+
+    const filter = isAll ? {} : { isActive: true, status: { $ne: 'hidden' } };
 
     const [categories, productCounts] = await Promise.all([
       Category.find(filter)
@@ -44,6 +57,11 @@ exports.getCategories = async (req, res, next) => {
       productCount: countMap[String(c._id)] || 0,
     }));
 
+    if (!isAll) {
+      cache.set('categories:public', enriched, 60000);
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    }
+
     res.json({ categories: enriched });
   } catch (err) {
     next(err);
@@ -52,11 +70,11 @@ exports.getCategories = async (req, res, next) => {
 
 exports.getCategoryBySlug = async (req, res, next) => {
   try {
-    const category = await Category.findOne({ slug: req.params.slug.toLowerCase() }).populate(
-      'parentCategory',
-      'name slug'
-    );
+    const category = await Category.findOne({ slug: req.params.slug.toLowerCase() })
+      .populate('parentCategory', 'name slug')
+      .lean();
     if (!category) return res.status(404).json({ message: 'Category not found' });
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
     res.json({ category });
   } catch (err) {
     next(err);
@@ -97,6 +115,7 @@ exports.createCategory = async (req, res, next) => {
       seoDescription: seoDescription || '',
     });
     await category.populate('parentCategory', 'name slug');
+    invalidateCategoryCaches();
     res.status(201).json({ category });
   } catch (err) {
     next(err);
@@ -128,6 +147,7 @@ exports.updateCategory = async (req, res, next) => {
       runValidators: true,
     }).populate('parentCategory', 'name slug');
 
+    invalidateCategoryCaches();
     res.json({ category });
   } catch (err) {
     next(err);
@@ -154,6 +174,7 @@ exports.deleteCategory = async (req, res, next) => {
 
     const category = await Category.findByIdAndDelete(req.params.id);
     if (!category) return res.status(404).json({ message: 'Category not found' });
+    invalidateCategoryCaches();
     res.json({ message: 'Category deleted successfully' });
   } catch (err) {
     next(err);

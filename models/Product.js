@@ -59,5 +59,10 @@ productSchema.pre('save', function () {
 });
 
 productSchema.index({ name: 'text', description: 'text', tags: 'text', sku: 'text' });
+productSchema.index({ isActive: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, isNewArrival: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, isBestSeller: 1, soldCount: -1 });
+productSchema.index({ isActive: 1, category: 1, createdAt: -1 });
+productSchema.index({ totalStock: 1 });
 
 module.exports = mongoose.model('Product', productSchema);

@@ -3,6 +3,7 @@ const router = express.Router();
 const ctrl = require('../controllers/settingsAdminController');
 const { protect, adminOnly } = require('../middleware/auth');
 
+router.get('/storefront/bootstrap', ctrl.getStorefrontBootstrap);
 router.get('/settings', ctrl.getSiteSettings);
 router.put('/settings', protect, adminOnly, ctrl.updateSiteSettings);
 

@@ -1,15 +1,85 @@
 const SiteSettings = require('../models/SiteSettings');
+const Category = require('../models/Category');
+const Banner = require('../models/Banner');
+const Offer = require('../models/Offer');
 const Order = require('../models/Order');
 const User = require('../models/User');
 const Product = require('../models/Product');
 const Enquiry = require('../models/Enquiry');
+const cache = require('../utils/cache');
+const { invalidateUserCache } = require('../middleware/auth');
+
+const STOREFRONT_TTL_MS = 60000;
+
+async function fetchPublicCategories() {
+  const cached = cache.get('categories:public');
+  if (cached) return cached;
+
+  const [categories, productCounts] = await Promise.all([
+    Category.find({ isActive: true, status: { $ne: 'hidden' } })
+      .populate('parentCategory', 'name slug')
+      .sort({ displayOrder: 1, name: 1 })
+      .lean(),
+    Product.aggregate([{ $group: { _id: '$category', count: { $sum: 1 } } }]),
+  ]);
+
+  const countMap = {};
+  productCounts.forEach((row) => {
+    if (row._id) countMap[String(row._id)] = row.count;
+  });
+
+  const enriched = categories.map((c) => ({
+    ...c,
+    status: c.status || (c.isActive ? 'available' : 'hidden'),
+    productCount: countMap[String(c._id)] || 0,
+  }));
+
+  cache.set('categories:public', enriched, STOREFRONT_TTL_MS);
+  return enriched;
+}
+
+exports.getStorefrontBootstrap = async (req, res, next) => {
+  try {
+    const cached = cache.get('storefront:bootstrap');
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      return res.json(cached);
+    }
+
+    const [settingsDoc, categories, banners, offers] = await Promise.all([
+      SiteSettings.findOne({ key: 'global' }).lean(),
+      fetchPublicCategories(),
+      Banner.find({ isActive: true }).sort({ displayOrder: 1, createdAt: -1 }).lean(),
+      Offer.find({ isActive: true })
+        .populate('applicableCategories', 'name slug')
+        .sort({ createdAt: -1 })
+        .lean(),
+    ]);
+
+    const settings = settingsDoc || (await SiteSettings.create({ key: 'global' })).toObject();
+    const payload = { settings, categories, banners, offers };
+    cache.set('storefront:bootstrap', payload, STOREFRONT_TTL_MS);
+    cache.set('settings:global', settings, STOREFRONT_TTL_MS);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.json(payload);
+  } catch (err) {
+    next(err);
+  }
+};
 
 exports.getSiteSettings = async (req, res, next) => {
   try {
-    let settings = await SiteSettings.findOne({ key: 'global' });
-    if (!settings) {
-      settings = await SiteSettings.create({ key: 'global' });
+    const cached = cache.get('settings:global');
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      return res.json({ settings: cached });
     }
+    let settings = await SiteSettings.findOne({ key: 'global' }).lean();
+    if (!settings) {
+      settings = (await SiteSettings.create({ key: 'global' })).toObject();
+    }
+    cache.set('settings:global', settings, STOREFRONT_TTL_MS);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
     res.json({ settings });
   } catch (err) {
     next(err);
@@ -24,6 +94,8 @@ exports.updateSiteSettings = async (req, res, next) => {
     }
     Object.assign(settings, req.body);
     await settings.save();
+    cache.del('settings:global');
+    cache.del('storefront:bootstrap');
     res.json({ settings });
   } catch (err) {
     next(err);
@@ -414,6 +486,7 @@ exports.toggleCustomerStatusAdmin = async (req, res, next) => {
     if (!customer) return res.status(404).json({ message: 'Customer not found' });
     customer.isActive = !customer.isActive;
     await customer.save();
+    invalidateUserCache(customer._id);
     res.json({ customer });
   } catch (err) {
     next(err);

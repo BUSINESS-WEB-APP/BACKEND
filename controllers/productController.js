@@ -3,6 +3,14 @@ const Product = require('../models/Product');
 const Category = require('../models/Category');
 const Review = require('../models/Review');
 const { slugify } = require('../utils/helpers');
+const cache = require('../utils/cache');
+
+const invalidateProductCaches = () => {
+  cache.invalidatePrefix('products:');
+  cache.invalidatePrefix('product:');
+  cache.del('categories:public');
+  cache.del('storefront:bootstrap');
+};
 
 exports.getProducts = async (req, res, next) => {
   try {
@@ -23,8 +31,18 @@ exports.getProducts = async (req, res, next) => {
       limit = 16,
     } = req.query;
 
+    const isPublicQuery = includeInactive !== 'true';
+    const cacheKey = isPublicQuery ? `products:list:${req.originalUrl}` : '';
+    if (isPublicQuery) {
+      const cached = cache.get(cacheKey);
+      if (cached) {
+        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        return res.json(cached);
+      }
+    }
+
     const filter = {};
-    if (includeInactive !== 'true') {
+    if (isPublicQuery) {
       filter.isActive = true;
     }
 
@@ -39,7 +57,7 @@ exports.getProducts = async (req, res, next) => {
       if (mongoose.Types.ObjectId.isValid(category)) {
         targetCatId = category;
       } else {
-        const catDoc = await Category.findOne({ slug: category.toLowerCase() });
+        const catDoc = await Category.findOne({ slug: category.toLowerCase() }, '_id').lean();
         if (catDoc) {
           targetCatId = catDoc._id;
         } else {
@@ -49,7 +67,7 @@ exports.getProducts = async (req, res, next) => {
       const childCats = await Category.find(
         { parentCategory: targetCatId, isActive: true, status: { $ne: 'hidden' } },
         '_id'
-      );
+      ).lean();
       filter.category =
         childCats.length > 0 ? { $in: [targetCatId, ...childCats.map((c) => c._id)] } : targetCatId;
     }
@@ -98,21 +116,34 @@ exports.getProducts = async (req, res, next) => {
     const limitNum = Math.min(100, Math.max(1, Number(limit) || 16));
     const skip = (pageNum - 1) * limitNum;
 
+    let prodQuery = Product.find(filter)
+      .populate('category', 'name slug status parentCategory')
+      .sort(sortObj)
+      .skip(skip)
+      .limit(limitNum);
+
+    if (isPublicQuery) {
+      prodQuery = prodQuery.select('-description -seoDescription -seoTitle');
+    }
+
     const [products, total] = await Promise.all([
-      Product.find(filter)
-        .populate('category', 'name slug status parentCategory')
-        .sort(sortObj)
-        .skip(skip)
-        .limit(limitNum),
+      prodQuery.lean(),
       Product.countDocuments(filter),
     ]);
 
-    res.json({
+    const payload = {
       products,
       total,
       page: pageNum,
       pages: Math.ceil(total / limitNum),
-    });
+    };
+
+    if (isPublicQuery) {
+      cache.set(cacheKey, payload, 30000);
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    }
+
+    res.json(payload);
   } catch (err) {
     next(err);
   }
@@ -121,9 +152,18 @@ exports.getProducts = async (req, res, next) => {
 exports.getProductByIdOrSlug = async (req, res, next) => {
   try {
     const param = req.params.idOrSlug;
+    const cacheKey = `product:detail:${param.toLowerCase()}`;
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      return res.json(cached);
+    }
+
     const query = mongoose.Types.ObjectId.isValid(param) ? { _id: param } : { slug: param.toLowerCase() };
 
-    const product = await Product.findOne(query).populate('category', 'name slug status parentCategory');
+    const product = await Product.findOne(query)
+      .populate('category', 'name slug status parentCategory')
+      .lean();
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
     }
@@ -134,12 +174,20 @@ exports.getProductByIdOrSlug = async (req, res, next) => {
         category: product.category?._id,
         isActive: true,
       })
+        .select('-description -seoDescription -seoTitle')
         .populate('category', 'name slug status')
-        .limit(4),
-      Review.find({ product: product._id, isApproved: true }).sort({ createdAt: -1 }).limit(30),
+        .limit(4)
+        .lean(),
+      Review.find({ product: product._id, isApproved: true })
+        .sort({ createdAt: -1 })
+        .limit(30)
+        .lean(),
     ]);
 
-    res.json({ product, related, reviews });
+    const payload = { product, related, reviews };
+    cache.set(cacheKey, payload, 30000);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.json(payload);
   } catch (err) {
     next(err);
   }
@@ -153,7 +201,7 @@ exports.createProduct = async (req, res, next) => {
     }
 
     payload.slug = payload.slug ? slugify(payload.slug) : slugify(payload.name);
-    const existingSlug = await Product.findOne({ slug: payload.slug });
+    const existingSlug = await Product.exists({ slug: payload.slug });
     if (existingSlug) {
       payload.slug = `${payload.slug}-${Date.now().toString().slice(-4)}`;
     }
@@ -164,6 +212,7 @@ exports.createProduct = async (req, res, next) => {
 
     const product = await Product.create(payload);
     await product.populate('category', 'name slug');
+    invalidateProductCaches();
     res.status(201).json({ product });
   } catch (err) {
     next(err);
@@ -187,6 +236,7 @@ exports.updateProduct = async (req, res, next) => {
     Object.assign(product, updates);
     await product.save();
     await product.populate('category', 'name slug');
+    invalidateProductCaches();
     res.json({ product });
   } catch (err) {
     next(err);
@@ -199,6 +249,7 @@ exports.deleteProduct = async (req, res, next) => {
     if (!product) {
       return res.status(404).json({ message: 'Product not found' });
     }
+    invalidateProductCaches();
     res.json({ message: 'Product deleted successfully' });
   } catch (err) {
     next(err);
@@ -214,6 +265,7 @@ exports.toggleProductFlags = async (req, res, next) => {
     if (['isActive', 'isNewArrival', 'isBestSeller', 'isFeatured'].includes(field)) {
       product[field] = !product[field];
       await product.save();
+      invalidateProductCaches();
     }
     res.json({ product });
   } catch (err) {
@@ -242,6 +294,7 @@ exports.bulkUpdateInventory = async (req, res, next) => {
       await prod.save();
     }
 
+    invalidateProductCaches();
     res.json({ message: 'Inventory updated successfully' });
   } catch (err) {
     next(err);

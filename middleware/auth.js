@@ -1,5 +1,23 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const cache = require('../utils/cache');
+
+const USER_CACHE_TTL_MS = 20000;
+
+async function fetchCachedUser(userId) {
+  const key = `auth:user:${userId}`;
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const user = await User.findById(userId).select('-password').lean();
+  if (user) {
+    cache.set(key, user, USER_CACHE_TTL_MS);
+  }
+  return user;
+}
+
+const invalidateUserCache = (userId) => {
+  if (userId) cache.del(`auth:user:${String(userId)}`);
+};
 
 const protect = async (req, res, next) => {
   try {
@@ -12,7 +30,7 @@ const protect = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id).select('-password');
+    const user = await fetchCachedUser(decoded.id);
     if (!user) {
       return res.status(401).json({ message: 'Not authorized, user not found' });
     }
@@ -22,7 +40,7 @@ const protect = async (req, res, next) => {
 
     req.user = user;
     next();
-  } catch (err) {
+  } catch {
     return res.status(401).json({ message: 'Not authorized, invalid or expired token' });
   }
 };
@@ -32,7 +50,7 @@ const optionalAuth = async (req, res, next) => {
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer ')) {
       const token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
-      const user = await User.findById(decoded.id).select('-password');
+      const user = await fetchCachedUser(decoded.id);
       if (user && user.isActive) {
         req.user = user;
       }
@@ -50,4 +68,4 @@ const adminOnly = (req, res, next) => {
   next();
 };
 
-module.exports = { protect, optionalAuth, adminOnly };
+module.exports = { protect, optionalAuth, adminOnly, invalidateUserCache };

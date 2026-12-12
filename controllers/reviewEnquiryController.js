@@ -2,6 +2,7 @@ const Review = require('../models/Review');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
 const Enquiry = require('../models/Enquiry');
+const cache = require('../utils/cache');
 
 async function recalculateProductRating(productId) {
   const stats = await Review.aggregate([
@@ -11,11 +12,15 @@ async function recalculateProductRating(productId) {
   const ratingAvg = stats[0] ? Math.round(stats[0].avg * 10) / 10 : 0;
   const ratingCount = stats[0] ? stats[0].count : 0;
   await Product.findByIdAndUpdate(productId, { ratingAvg, ratingCount });
+  cache.invalidatePrefix('products:');
+  cache.invalidatePrefix('product:');
 }
 
 exports.getProductReviews = async (req, res, next) => {
   try {
-    const reviews = await Review.find({ product: req.params.productId, isApproved: true }).sort({ createdAt: -1 });
+    const reviews = await Review.find({ product: req.params.productId, isApproved: true })
+      .sort({ createdAt: -1 })
+      .lean();
     res.json({ reviews });
   } catch (err) {
     next(err);

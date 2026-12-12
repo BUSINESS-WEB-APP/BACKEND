@@ -10,7 +10,13 @@ const connectDB = async () => {
     }
   }
   try {
-    const conn = await mongoose.connect(uri, { family: 4 });
+    const conn = await mongoose.connect(uri, {
+      family: 4,
+      maxPoolSize: 15,
+      minPoolSize: 2,
+      serverSelectionTimeoutMS: 5000,
+      socketTimeoutMS: 45000,
+    });
     console.log(`MongoDB Connected: ${conn.connection.host} (${conn.connection.name})`);
   } catch (err) {
     console.error(`MongoDB Connection Error: ${err.message}`);

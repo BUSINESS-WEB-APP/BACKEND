@@ -22,4 +22,7 @@ const categorySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+categorySchema.index({ isActive: 1, status: 1, displayOrder: 1, name: 1 });
+categorySchema.index({ parentCategory: 1 });
+
 module.exports = mongoose.model('Category', categorySchema);

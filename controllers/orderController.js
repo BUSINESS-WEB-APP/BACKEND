@@ -6,6 +6,8 @@ const Coupon = require('../models/Coupon');
 const User = require('../models/User');
 const SiteSettings = require('../models/SiteSettings');
 const { generateOrderNumber } = require('../utils/helpers');
+const cache = require('../utils/cache');
+const { invalidateUserCache } = require('../middleware/auth');
 
 const isDemoRazorpay = () => {
   const key = process.env.RAZORPAY_KEY_ID || '';
@@ -170,7 +172,10 @@ async function deductStockAndFinalize(resolvedItems, couponCode, userId, orderNu
         },
       },
     });
+    invalidateUserCache(userId);
   }
+  cache.invalidatePrefix('products:');
+  cache.invalidatePrefix('product:');
 }
 
 async function restoreOrderStock(order) {
@@ -187,6 +192,8 @@ async function restoreOrderStock(order) {
       await prod.save();
     }
   }
+  cache.invalidatePrefix('products:');
+  cache.invalidatePrefix('product:');
 }
 
 exports.getCheckoutQuote = async (req, res, next) => {
@@ -316,7 +323,7 @@ exports.placeCodOrder = async (req, res) => {
 
 exports.getMyOrders = async (req, res, next) => {
   try {
-    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
+    const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 }).lean();
     res.json({ orders });
   } catch (err) {
     next(err);
@@ -328,7 +335,7 @@ exports.trackOrder = async (req, res, next) => {
     const { orderNumber } = req.params;
     const { email } = req.query;
 
-    const order = await Order.findOne({ orderNumber: orderNumber.trim().toUpperCase() });
+    const order = await Order.findOne({ orderNumber: orderNumber.trim().toUpperCase() }).lean();
     if (!order) {
       return res.status(404).json({ message: 'Order not found. Check your Order Number.' });
     }

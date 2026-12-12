@@ -17,4 +17,6 @@ const offerSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+offerSchema.index({ isActive: 1, createdAt: -1 });
+
 module.exports = mongoose.model('Offer', offerSchema);

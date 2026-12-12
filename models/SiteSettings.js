@@ -111,6 +111,53 @@ const siteSettingsSchema = new mongoose.Schema(
           'NO RETURNS – ONLY EXCHANGE\n\nAll sales are final. Returns are not accepted. Exchanges are available subject to our exchange policy.\n\n1. Exchange Eligibility: Size exchanges may be requested within 7 days of delivery provided items are unworn, unwashed, and retain original tags and packaging.\n\n2. Defective / Wrong Item: If you receive a damaged or incorrect garment, report it within 48 hours of delivery with unboxing photos for a priority replacement.\n\n3. Non-Exchangeable Items: Final-sale clearance drops are not eligible for exchange.',
       },
     },
+    chatbotConfig: {
+      enabled: { type: Boolean, default: true },
+      botName: { type: String, default: 'RAWFORM CONCIERGE' },
+      welcomeMessage: {
+        type: String,
+        default:
+          'Welcome to RAWFORM®. Ask me about heavyweight drops, sizing, order tracking, active coupons, or store policies.',
+      },
+      quickPrompts: {
+        type: [String],
+        default: [
+          'Best Sellers',
+          'New Drops',
+          'Track My Order',
+          'Exchange Policy',
+          'Size Guide',
+          'Active Coupons',
+          'Talk to Support',
+        ],
+      },
+      customFaqs: {
+        type: [
+          {
+            question: { type: String, required: true, trim: true },
+            keywords: { type: [String], default: [] },
+            answer: { type: String, required: true },
+            isActive: { type: Boolean, default: true },
+          },
+        ],
+        default: [
+          {
+            question: 'What GSM fabric do RAWFORM® tees and hoodies use?',
+            keywords: ['gsm', 'fabric', 'cotton', 'quality', 'material', 'heavyweight'],
+            answer:
+              'Our oversized tees are cut from custom-milled 240 GSM combed organic cotton, and our boxy hoodies use 420 GSM French terry for structured drape.',
+            isActive: true,
+          },
+          {
+            question: 'How long does shipping take?',
+            keywords: ['delivery time', 'how long', 'dispatch', 'shipping time', 'days'],
+            answer:
+              'Orders are dispatched within 24 hours via RAWFORM Express. Metro cities typically receive delivery in 2–4 business days; other locations in 4–6 business days.',
+            isActive: true,
+          },
+        ],
+      },
+    },
   },
   { timestamps: true }
 );

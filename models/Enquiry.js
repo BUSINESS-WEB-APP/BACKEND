@@ -8,6 +8,7 @@ const enquirySchema = new mongoose.Schema(
     subject: { type: String, required: true, trim: true },
     message: { type: String, required: true },
     status: { type: String, enum: ['new', 'in_progress', 'resolved'], default: 'new' },
+    source: { type: String, enum: ['contact_form', 'chatbot'], default: 'contact_form' },
     adminNotes: { type: String, default: '' },
   },
   { timestamps: true }

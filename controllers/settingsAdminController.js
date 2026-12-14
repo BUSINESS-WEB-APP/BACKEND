@@ -102,18 +102,48 @@ exports.updateSiteSettings = async (req, res, next) => {
   }
 };
 
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+function getISTParts(date = new Date()) {
+  const ist = new Date(date.getTime() + IST_OFFSET_MS);
+  return {
+    year: ist.getUTCFullYear(),
+    month: ist.getUTCMonth(),
+    day: ist.getUTCDate(),
+    dow: ist.getUTCDay(),
+  };
+}
+
+function istStartToUTC(year, month, day) {
+  return new Date(Date.UTC(year, month, day) - IST_OFFSET_MS);
+}
+
+function formatISTDateKey(utcDate) {
+  const { year, month, day } = getISTParts(utcDate);
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function getISOWeekKeyIST(utcDate) {
+  const ist = new Date(utcDate.getTime() + IST_OFFSET_MS);
+  const target = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate()));
+  const dayNum = target.getUTCDay() || 7;
+  target.setUTCDate(target.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil(((target - yearStart) / 86400000 + 1) / 7);
+  return `${target.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
 exports.getDashboardAnalytics = async (req, res, next) => {
   try {
     const now = new Date();
-    const dailySince = new Date(now);
-    dailySince.setDate(now.getDate() - 13);
-    dailySince.setHours(0, 0, 0, 0);
+    const istNow = getISTParts(now);
 
-    const weeklySince = new Date(now);
-    weeklySince.setDate(now.getDate() - 55);
-    weeklySince.setHours(0, 0, 0, 0);
+    const dailySince = istStartToUTC(istNow.year, istNow.month, istNow.day - 13);
 
-    const monthlySince = new Date(now.getFullYear(), now.getMonth() - 5, 1);
+    const daysSinceMonday = (istNow.dow + 6) % 7;
+    const weeklySince = istStartToUTC(istNow.year, istNow.month, istNow.day - daysSinceMonday - 49);
+
+    const monthlySince = istStartToUTC(istNow.year, istNow.month - 5, 1);
 
     const [
       salesAgg,
@@ -189,7 +219,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         },
         {
           $group: {
-            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt' } },
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: '+05:30' } },
             revenue: { $sum: '$totalAmount' },
             orders: { $sum: 1 },
           },
@@ -205,7 +235,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         },
         {
           $group: {
-            _id: { $dateToString: { format: '%Y-W%V', date: '$createdAt' } },
+            _id: { $dateToString: { format: '%G-W%V', date: '$createdAt', timezone: '+05:30' } },
             revenue: { $sum: '$totalAmount' },
             orders: { $sum: 1 },
           },
@@ -221,7 +251,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         },
         {
           $group: {
-            _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
+            _id: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: '+05:30' } },
             revenue: { $sum: '$totalAmount' },
             orders: { $sum: 1 },
           },
@@ -267,7 +297,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         { $match: { role: 'customer', createdAt: { $gte: monthlySince } } },
         {
           $group: {
-            _id: { $dateToString: { format: '%Y-%m', date: '$createdAt' } },
+            _id: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: '+05:30' } },
             count: { $sum: 1 },
           },
         },
@@ -275,38 +305,64 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       ]),
     ]);
 
-    // 14-Day series
+    // 14-Day IST series
+    const dailyMap = new Map(dailyAgg.map((x) => [x._id, x]));
     const dailySeries = [];
     for (let i = 0; i < 14; i++) {
-      const d = new Date(dailySince);
-      d.setDate(dailySince.getDate() + i);
-      const key = d.toISOString().slice(0, 10);
-      const found = dailyAgg.find((x) => x._id === key);
+      const d = istStartToUTC(istNow.year, istNow.month, istNow.day - 13 + i);
+      const key = formatISTDateKey(d);
+      const found = dailyMap.get(key);
       dailySeries.push({
         key,
-        label: d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short' }),
+        label: d.toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit',
+          month: 'short',
+        }),
         revenue: found ? found.revenue : 0,
         orders: found ? found.orders : 0,
       });
     }
 
-    // 8-Week series
-    const weeklySeries = weeklyAgg.map((w) => ({
-      key: w._id,
-      label: w._id,
-      revenue: w.revenue,
-      orders: w.orders,
-    }));
+    // Full 8-Week IST series
+    const weeklyMap = new Map(weeklyAgg.map((w) => [w._id, w]));
+    const weeklySeries = [];
+    for (let w = 0; w < 8; w++) {
+      const weekStart = istStartToUTC(
+        istNow.year,
+        istNow.month,
+        istNow.day - daysSinceMonday - 49 + w * 7
+      );
+      const key = getISOWeekKeyIST(weekStart);
+      const found = weeklyMap.get(key);
+      weeklySeries.push({
+        key,
+        label: weekStart.toLocaleDateString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit',
+          month: 'short',
+        }),
+        revenue: found ? found.revenue : 0,
+        orders: found ? found.orders : 0,
+      });
+    }
 
-    // 6-Month series & Customer growth
+    // 6-Month IST series & Customer growth
+    const monthlyMap = new Map(monthlyAgg.map((x) => [x._id, x]));
+    const custMap = new Map(customerGrowthAgg.map((x) => [x._id, x]));
     const monthlySeries = [];
     const customerGrowth = [];
     for (let m = 5; m >= 0; m--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - m, 1);
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-      const label = d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
-      const foundRev = monthlyAgg.find((x) => x._id === key);
-      const foundCust = customerGrowthAgg.find((x) => x._id === key);
+      const d = istStartToUTC(istNow.year, istNow.month - m, 1);
+      const parts = getISTParts(d);
+      const key = `${parts.year}-${String(parts.month + 1).padStart(2, '0')}`;
+      const label = d.toLocaleDateString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        month: 'short',
+        year: '2-digit',
+      });
+      const foundRev = monthlyMap.get(key);
+      const foundCust = custMap.get(key);
       monthlySeries.push({
         key,
         label,

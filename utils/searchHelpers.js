@@ -4,6 +4,240 @@ const escapeRegex = (str = '') => String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\
 
 const normalizeCompact = (str = '') => String(str).toLowerCase().replace(/[^a-z0-9]/g, '');
 
+const COLOR_FAMILIES = {
+  black: ['black', 'obsidian', 'onyx', 'jet', 'ebony', 'noir', 'pitch'],
+  white: ['white', 'ivory', 'ecru', 'snow', 'chalk', 'bone', 'cream'],
+  beige: ['beige', 'cream', 'bone', 'sand', 'stone', 'oat', 'oatmeal', 'khaki', 'tan', 'taupe'],
+  grey: ['grey', 'gray', 'charcoal', 'slate', 'ash', 'smoke', 'pewter', 'silver', 'graphite', 'cement', 'concrete'],
+  green: ['green', 'olive', 'sage', 'moss', 'emerald', 'forest', 'mint', 'army', 'pine'],
+  blue: ['blue', 'navy', 'indigo', 'cobalt', 'denim', 'cyan', 'azure', 'teal', 'sky'],
+  brown: ['brown', 'espresso', 'mocha', 'chocolate', 'chestnut', 'walnut', 'camel', 'umber'],
+  red: ['red', 'crimson', 'maroon', 'burgundy', 'wine', 'scarlet', 'rust'],
+};
+
+const COLOR_FAMILY_ALIASES = {
+  black: 'black',
+  white: 'white',
+  beige: 'beige',
+  grey: 'grey',
+  gray: 'grey',
+  green: 'green',
+  blue: 'blue',
+  brown: 'brown',
+  red: 'red',
+};
+
+const KNOWN_SIZES = ['XXL', 'XL', 'XS', 'ONE SIZE', 'S', 'M', 'L', '28', '30', '32', '34', '36'];
+
+function parseHexToRgb(hex) {
+  if (!hex || typeof hex !== 'string') return null;
+  let clean = hex.trim().replace(/^#/, '');
+  if (clean.length === 3) {
+    clean = clean
+      .split('')
+      .map((c) => c + c)
+      .join('');
+  }
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+/**
+ * Derive broad visual color families from a product hex code so new products
+ * with arbitrary shade names (e.g., "Midnight" #0C0C0C, "Snow" #F5F5F5) match
+ * customer color searches like "Black", "White", "Grey", "Beige".
+ */
+function getColorFamiliesFromHex(hex) {
+  const rgb = parseHexToRgb(hex);
+  if (!rgb) return [];
+  const r = rgb.r / 255;
+  const g = rgb.g / 255;
+  const b = rgb.b / 255;
+
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const delta = max - min;
+  const l = (max + min) / 2;
+  const s = delta === 0 ? 0 : delta / (1 - Math.abs(2 * l - 1));
+
+  let h = 0;
+  if (delta !== 0) {
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    h = Math.round(h * 60);
+    if (h < 0) h += 360;
+  }
+
+  const families = new Set();
+  const maxDiff255 = Math.max(rgb.r, rgb.g, rgb.b) - Math.min(rgb.r, rgb.g, rgb.b);
+
+  if (l <= 0.145 && maxDiff255 <= 20) {
+    families.add('black');
+  } else if (l >= 0.88 && s < 0.45) {
+    families.add('white');
+    if (rgb.r >= rgb.b && (rgb.r - rgb.b >= 6 || l < 0.96)) {
+      families.add('beige');
+    }
+  } else if (l >= 0.72 && l < 0.88 && h >= 22 && h <= 62 && s < 0.5) {
+    families.add('beige');
+  } else if (s < 0.18 && l > 0.145 && l < 0.86) {
+    if (!(h >= 70 && h <= 165 && maxDiff255 >= 10)) {
+      families.add('grey');
+    }
+  }
+
+  if (maxDiff255 >= 10) {
+    if (h >= 70 && h <= 165) families.add('green');
+    else if (h >= 180 && h <= 260) families.add('blue');
+    else if ((h >= 340 || h <= 16) && l < 0.58) families.add('red');
+    else if (h > 16 && h <= 45 && l < 0.58 && s >= 0.2) families.add('brown');
+    else if (h > 18 && h <= 55 && l >= 0.58 && s >= 0.18) families.add('beige');
+  }
+
+  return [...families];
+}
+
+function getCanonicalColorFamily(term = '') {
+  const compact = normalizeCompact(term);
+  return COLOR_FAMILY_ALIASES[compact] || null;
+}
+
+/**
+ * Check whether a product matches a color filter/search term using both
+ * color/shade names and HSL hex classification.
+ */
+function productMatchesColorTerm(product, rawTerm) {
+  const trimmed = String(rawTerm || '').trim().toLowerCase();
+  if (!trimmed) return true;
+
+  const canonical = getCanonicalColorFamily(trimmed);
+  const colorEntries = Array.isArray(product.colors) ? product.colors : [];
+  const variantColors = (Array.isArray(product.variants) ? product.variants : [])
+    .map((v) => String(v.color || '').trim().toLowerCase())
+    .filter(Boolean);
+  const tags = (Array.isArray(product.tags) ? product.tags : []).map((t) => String(t).toLowerCase());
+  const prodName = String(product.name || '').toLowerCase();
+
+  if (canonical) {
+    const familyWords = COLOR_FAMILIES[canonical] || [canonical];
+    const wordRegex = new RegExp(`\\b(${familyWords.map(escapeRegex).join('|')})\\b`, 'i');
+
+    const matchesEntry = colorEntries.some(
+      (c) => wordRegex.test(c?.name || '') || getColorFamiliesFromHex(c?.hex).includes(canonical)
+    );
+    if (matchesEntry) return true;
+    if (variantColors.some((vc) => wordRegex.test(vc))) return true;
+    if (tags.some((t) => wordRegex.test(t))) return true;
+    if (wordRegex.test(prodName)) return true;
+    return false;
+  }
+
+  const escaped = escapeRegex(trimmed);
+  const shadeRegex = new RegExp(escaped, 'i');
+  return (
+    colorEntries.some((c) => shadeRegex.test(c?.name || '')) ||
+    variantColors.some((vc) => shadeRegex.test(vc)) ||
+    tags.some((t) => shadeRegex.test(t)) ||
+    shadeRegex.test(prodName)
+  );
+}
+
+/**
+ * Extract structured search intents (size, price cap/range, availability, collections)
+ * from natural search strings like "Black T-shirts – Size M" or "Products under ₹999".
+ */
+function parseSearchIntents(rawQuery = '') {
+  let working = String(rawQuery || '').trim();
+  let inferredSize = null;
+  let inferredMinPrice = null;
+  let inferredMaxPrice = null;
+  let inferredInStock = false;
+  let inferredNewArrival = false;
+  let inferredBestSeller = false;
+  let hadStructuredIntent = false;
+
+  // Price range: e.g. "1000 to 2000" or "₹1000 - ₹2000"
+  const rangeMatch = working.match(/₹?\s*(\d{2,6})\s*(?:to|-|–|—)\s*₹?\s*(\d{2,6})\b/i);
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    inferredMinPrice = Math.min(a, b);
+    inferredMaxPrice = Math.max(a, b);
+    working = working.replace(rangeMatch[0], ' ');
+    hadStructuredIntent = true;
+  }
+
+  // Max price: e.g. "under ₹999", "below 1500", "max 2000"
+  const underMatch = working.match(/(?:under|below|less\s+than|up\s*to|upto|max)\s*₹?\s*(\d{2,6})\b/i);
+  if (underMatch) {
+    inferredMaxPrice = Number(underMatch[1]);
+    working = working.replace(underMatch[0], ' ');
+    hadStructuredIntent = true;
+  }
+
+  // Min price: e.g. "above ₹1500", "over 1000", "min 999"
+  const overMatch = working.match(/(?:over|above|more\s+than|min(?:imum)?)\s*₹?\s*(\d{2,6})\b/i);
+  if (overMatch) {
+    inferredMinPrice = Number(overMatch[1]);
+    working = working.replace(overMatch[0], ' ');
+    hadStructuredIntent = true;
+  }
+
+  // Explicit Size intent: e.g. "– Size M", "Size: XL", "size 32"
+  const sizeRegex =
+    /(?:[-–—,|]*\s*\bsize\s*[:\-–—]?\s*)(xxl|xl|xs|one\s*size|28|30|32|34|36|s|m|l)\b/i;
+  const sizeMatch = working.match(sizeRegex);
+  if (sizeMatch) {
+    const normalized = sizeMatch[1].replace(/\s+/g, ' ').toUpperCase();
+    if (KNOWN_SIZES.includes(normalized)) {
+      inferredSize = normalized;
+      working = working.replace(sizeMatch[0], ' ');
+      hadStructuredIntent = true;
+    }
+  }
+
+  // Availability / Merchandising flags
+  if (/\b(?:in\s*stock|available)\b/i.test(working)) {
+    inferredInStock = true;
+    working = working.replace(/\b(?:in\s*stock|available)\b/gi, ' ');
+    hadStructuredIntent = true;
+  }
+  if (/\bnew\s*arrivals?\b/i.test(working)) {
+    inferredNewArrival = true;
+    working = working.replace(/\bnew\s*arrivals?\b/gi, ' ');
+    hadStructuredIntent = true;
+  }
+  if (/\bbest\s*sellers?\b|\bbestsellers?\b/i.test(working)) {
+    inferredBestSeller = true;
+    working = working.replace(/\bbest\s*sellers?\b|\bbestsellers?\b/gi, ' ');
+    hadStructuredIntent = true;
+  }
+
+  if (hadStructuredIntent) {
+    working = working.replace(/\b(?:products?|items?|apparel|drops?|collection)\b/gi, ' ');
+  }
+
+  const cleanQuery = working
+    .replace(/^[\s\-–—,|/:]+|[\s\-–—,|/:]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return {
+    cleanQuery,
+    inferredSize,
+    inferredMinPrice,
+    inferredMaxPrice,
+    inferredInStock,
+    inferredNewArrival,
+    inferredBestSeller,
+  };
+}
+
 /**
  * Tokenize a raw search string into normalized terms while preserving multi-word intent
  * and grouping variations like "t shirt", "t-shirts", "tshirt", "tee".
@@ -11,7 +245,7 @@ const normalizeCompact = (str = '') => String(str).toLowerCase().replace(/[^a-z0
 function tokenizeSearchQuery(rawQuery = '') {
   const cleaned = String(rawQuery)
     .toLowerCase()
-    .replace(/[/,|]+/g, ' ')
+    .replace(/[–—/,|]+/g, ' ')
     .replace(/\bt[\s\-_]*shirts?\b/g, ' __tshirt__ ')
     .replace(/\btshirts?\b/g, ' __tshirt__ ')
     .trim();
@@ -48,7 +282,6 @@ function buildTokenRegex(token) {
   const compact = normalizeCompact(token).slice(0, 36);
   if (!compact) return null;
 
-  // Handle trailing plural "s" on natural words (e.g., pants -> pants?, shirts -> shirts?)
   let stemChars = compact;
   let pluralSuffix = '';
   if (stemChars.length > 3 && stemChars.endsWith('s') && !stemChars.endsWith('ss')) {
@@ -56,7 +289,6 @@ function buildTokenRegex(token) {
     pluralSuffix = 's?';
   }
 
-  // Only allow separator flexibility on tokens >= 3 compact chars to avoid noisy single/two-char gaps
   if (stemChars.length >= 3) {
     const pattern = stemChars
       .split('')
@@ -165,7 +397,6 @@ function extractProductSearchTerms(product, parentCatById = new Map()) {
     ...splitWords(product.shortDescription),
   ];
 
-  // Add adjacent bigrams for compound terms (e.g. "track"+"pant" -> "trackpant", "t"+"shirt" -> "tshirt")
   const addBigrams = (arr) => {
     const out = [...arr];
     for (let i = 0; i < arr.length - 1; i += 1) {
@@ -185,8 +416,7 @@ function extractProductSearchTerms(product, parentCatById = new Map()) {
 }
 
 /**
- * Score a product against tokenized search terms.
- * Returns { score, matchedTokens } where matchedTokens counts how many query tokens matched.
+ * Score a product against tokenized search terms (including color family matching).
  */
 function scoreProductMatch(product, tokens, parentCatById = new Map()) {
   if (!tokens.length) return { score: 0, matchedTokens: 0 };
@@ -195,13 +425,20 @@ function scoreProductMatch(product, tokens, parentCatById = new Map()) {
   let matchedTokens = 0;
 
   for (const tok of tokens) {
+    if (getCanonicalColorFamily(tok)) {
+      if (productMatchesColorTerm(product, tok)) {
+        matchedTokens += 1;
+        totalScore += 32;
+      }
+      continue;
+    }
+
     const candidates =
       tok === '__tshirt__' ? ['tshirt', 'tshirts', 'tee', 'tees'] : [normalizeCompact(tok)];
 
     let tokenBest = 0;
     for (const cTok of candidates) {
       if (!cTok) continue;
-      // Direct compact substring in name, SKU, or category
       if (terms.skuCompact.some((s) => s === cTok)) tokenBest = Math.max(tokenBest, 60);
       else if (terms.skuCompact.some((s) => s.includes(cTok))) tokenBest = Math.max(tokenBest, 42);
 
@@ -226,8 +463,13 @@ function scoreProductMatch(product, tokens, parentCatById = new Map()) {
 }
 
 module.exports = {
+  COLOR_FAMILIES,
   escapeRegex,
   normalizeCompact,
+  getColorFamiliesFromHex,
+  getCanonicalColorFamily,
+  productMatchesColorTerm,
+  parseSearchIntents,
   tokenizeSearchQuery,
   buildTokenRegex,
   buildSkuRegex,

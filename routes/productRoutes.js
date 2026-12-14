@@ -4,6 +4,7 @@ const productController = require('../controllers/productController');
 const { protect, adminOnly } = require('../middleware/auth');
 
 router.get('/', productController.getProducts);
+router.get('/filters', productController.getProductFilters);
 router.get('/:idOrSlug', productController.getProductByIdOrSlug);
 
 router.post('/', protect, adminOnly, productController.createProduct);

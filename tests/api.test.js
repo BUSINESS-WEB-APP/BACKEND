@@ -73,6 +73,11 @@ test('2. Product detail, search & multi-filter endpoints', async () => {
   assert.equal(detail.status, 200);
   assert.equal(detail.data.product._id, sampleProduct._id);
 
+  const facets = await apiReq('/products/filters');
+  assert.equal(facets.status, 200);
+  assert.ok(Array.isArray(facets.data.sizes) && facets.data.sizes.length > 0);
+  assert.ok(Array.isArray(facets.data.colorFamilies) && facets.data.colorFamilies.length > 0);
+
   const filtered = await apiReq(
     `/products?category=${sampleCategory.slug}&inStock=true&isNewArrival=true&sort=price_asc`
   );
@@ -80,7 +85,14 @@ test('2. Product detail, search & multi-filter endpoints', async () => {
   assert.ok(Array.isArray(filtered.data.products));
 
   const searchCases = [
-    { q: 't shirts', min: 3 },
+    { q: 'Black', min: 2 },
+    { q: 'T-shirts', min: 3 },
+    { q: 'T shirts', min: 3 },
+    { q: 'Black T-shirts', min: 1 },
+    { q: 'White Oversized T-shirts', min: 1 },
+    { q: 'Beige T-shirts', min: 1 },
+    { q: 'Black T-shirts – Size M', min: 1 },
+    { q: 'Products under ₹999', min: 1 },
     { q: 'track pants', min: 1 },
     { q: 'bottom wear', min: 1 },
     { q: 'RFBW011-OBS-28', min: 1 },
@@ -93,6 +105,14 @@ test('2. Product detail, search & multi-filter endpoints', async () => {
     assert.equal(res.status, 200);
     assert.ok(res.data.total >= sc.min, `Expected matches for search "${sc.q}", got ${res.data.total}`);
   }
+
+  const greyTrackPants = await apiReq('/products?search=Grey%20Track%20Pants');
+  assert.equal(greyTrackPants.status, 200);
+  assert.equal(greyTrackPants.data.total, 0);
+
+  const combinedMulti = await apiReq('/products?color=Black,White&size=M&maxPrice=1600&inStock=true');
+  assert.equal(combinedMulti.status, 200);
+  assert.ok(combinedMulti.data.total >= 2);
 
   const noMatch = await apiReq('/products?search=xyznonexistent123');
   assert.equal(noMatch.status, 200);

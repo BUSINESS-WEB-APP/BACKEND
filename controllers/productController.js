@@ -6,6 +6,10 @@ const { slugify } = require('../utils/helpers');
 const cache = require('../utils/cache');
 
 const {
+  getColorFamiliesFromHex,
+  getCanonicalColorFamily,
+  productMatchesColorTerm,
+  parseSearchIntents,
   tokenizeSearchQuery,
   buildTokenRegex,
   buildSkuRegex,
@@ -17,6 +21,109 @@ const invalidateProductCaches = () => {
   cache.invalidatePrefix('product:');
   cache.del('categories:public');
   cache.del('storefront:bootstrap');
+};
+
+const SIZE_SORT_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'ONE SIZE', '28', '30', '32', '34', '36'];
+const COLOR_FAMILY_DISPLAY = [
+  { key: 'black', label: 'Black', hex: '#141414' },
+  { key: 'white', label: 'White', hex: '#F7F7F4' },
+  { key: 'beige', label: 'Beige', hex: '#E5DEC9' },
+  { key: 'grey', label: 'Grey', hex: '#52565B' },
+  { key: 'green', label: 'Green', hex: '#4F5D4E' },
+  { key: 'blue', label: 'Blue', hex: '#283C5A' },
+  { key: 'brown', label: 'Brown', hex: '#5B4031' },
+  { key: 'red', label: 'Red', hex: '#7A2323' },
+];
+
+exports.getProductFilters = async (req, res, next) => {
+  try {
+    const cacheKey = 'products:filters:public';
+    const cached = cache.get(cacheKey);
+    if (cached) {
+      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      return res.json(cached);
+    }
+
+    const hiddenCats = await Category.find(
+      { $or: [{ isActive: false }, { status: 'hidden' }] },
+      '_id'
+    ).lean();
+    const hiddenIds = hiddenCats.map((c) => c._id);
+
+    const filter = { isActive: true };
+    if (hiddenIds.length > 0) filter.category = { $nin: hiddenIds };
+
+    const prods = await Product.find(filter)
+      .select('colors variants.size variants.color price discountPrice')
+      .lean();
+
+    const sizeSet = new Set();
+    const swatchMap = new Map();
+    const activeFamilies = new Set();
+    let minPrice = Infinity;
+    let maxPrice = 0;
+
+    for (const p of prods) {
+      const effectivePrice = Number(p.discountPrice ?? p.price) || 0;
+      if (effectivePrice > 0) {
+        if (effectivePrice < minPrice) minPrice = effectivePrice;
+        if (effectivePrice > maxPrice) maxPrice = effectivePrice;
+      }
+
+      for (const v of p.variants || []) {
+        if (v?.size) sizeSet.add(String(v.size).trim().toUpperCase());
+      }
+
+      for (const c of p.colors || []) {
+        const name = String(c?.name || '').trim();
+        const hex = String(c?.hex || '#171717').trim();
+        if (name) {
+          const lower = name.toLowerCase();
+          if (!swatchMap.has(lower)) {
+            swatchMap.set(lower, { name, hex });
+          }
+          for (const fam of COLOR_FAMILY_DISPLAY) {
+            const directMatch = productMatchesColorTerm({ colors: [c], variants: [], tags: [], name: '' }, fam.label);
+            if (directMatch) activeFamilies.add(fam.key);
+          }
+        }
+        for (const hFam of getColorFamiliesFromHex(hex)) {
+          activeFamilies.add(hFam);
+        }
+      }
+    }
+
+    const sizes = [...sizeSet].sort((a, b) => {
+      const ia = SIZE_SORT_ORDER.indexOf(a);
+      const ib = SIZE_SORT_ORDER.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+
+    const colorFamilies = COLOR_FAMILY_DISPLAY.filter((f) => activeFamilies.has(f.key)).map(
+      ({ label, hex }) => ({ name: label, hex })
+    );
+
+    const swatches = [...swatchMap.values()].sort((a, b) => a.name.localeCompare(b.name));
+
+    const payload = {
+      sizes,
+      colorFamilies,
+      swatches,
+      priceRange: {
+        min: Number.isFinite(minPrice) ? minPrice : 0,
+        max: maxPrice || 5000,
+      },
+    };
+
+    cache.set(cacheKey, payload, 30000);
+    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.json(payload);
+  } catch (err) {
+    next(err);
+  }
 };
 
 exports.getProducts = async (req, res, next) => {
@@ -51,6 +158,18 @@ exports.getProducts = async (req, res, next) => {
         return res.json(cached);
       }
     }
+
+    const parsedIntent = hasSearch
+      ? parseSearchIntents(search)
+      : {
+          cleanQuery: '',
+          inferredSize: null,
+          inferredMinPrice: null,
+          inferredMaxPrice: null,
+          inferredInStock: false,
+          inferredNewArrival: false,
+          inferredBestSeller: false,
+        };
 
     const allCats = await Category.find(
       {},
@@ -95,24 +214,44 @@ exports.getProducts = async (req, res, next) => {
       baseFilter.category = { $nin: hiddenCatIds };
     }
 
-    if (size) {
-      const sizes = size.split(',').map((s) => s.trim());
-      baseFilter['variants'] = {
+    const effectiveInStock = inStock === 'true' || parsedIntent.inferredInStock;
+
+    // Combine explicit size filter (OR across selected sizes) with search-parsed size intent (AND)
+    const explicitSizes = size
+      ? size
+          .split(',')
+          .map((s) => s.trim().toUpperCase())
+          .filter(Boolean)
+      : [];
+    const buildSizeMatch = (sizesArr) => ({
+      variants: {
         $elemMatch: {
-          size: { $in: sizes },
-          ...(inStock === 'true' ? { stock: { $gt: 0 } } : {}),
+          size: { $in: sizesArr.map((s) => new RegExp(`^${s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i')) },
+          ...(effectiveInStock ? { stock: { $gt: 0 } } : {}),
         },
-      };
+      },
+    });
+    if (explicitSizes.length > 0 && parsedIntent.inferredSize) {
+      baseFilter.$and = baseFilter.$and || [];
+      baseFilter.$and.push(buildSizeMatch(explicitSizes), buildSizeMatch([parsedIntent.inferredSize]));
+    } else if (explicitSizes.length > 0) {
+      Object.assign(baseFilter, buildSizeMatch(explicitSizes));
+    } else if (parsedIntent.inferredSize) {
+      Object.assign(baseFilter, buildSizeMatch([parsedIntent.inferredSize]));
     }
 
-    if (color) {
-      const colors = color.split(',').map((c) => new RegExp(`^${c.trim()}$`, 'i'));
-      baseFilter['colors.name'] = { $in: colors };
-    }
+    // Combine explicit min/max price with search-parsed price range (stricter intersection)
+    const minCandidates = [];
+    if (minPrice !== undefined && minPrice !== '') minCandidates.push(Number(minPrice));
+    if (parsedIntent.inferredMinPrice !== null) minCandidates.push(parsedIntent.inferredMinPrice);
 
-    if (minPrice || maxPrice) {
-      const min = minPrice ? Number(minPrice) : 0;
-      const max = maxPrice ? Number(maxPrice) : 9999999;
+    const maxCandidates = [];
+    if (maxPrice !== undefined && maxPrice !== '') maxCandidates.push(Number(maxPrice));
+    if (parsedIntent.inferredMaxPrice !== null) maxCandidates.push(parsedIntent.inferredMaxPrice);
+
+    if (minCandidates.length > 0 || maxCandidates.length > 0) {
+      const min = minCandidates.length > 0 ? Math.max(...minCandidates) : 0;
+      const max = maxCandidates.length > 0 ? Math.min(...maxCandidates) : 9999999;
       baseFilter.$and = baseFilter.$and || [];
       baseFilter.$and.push({
         $or: [
@@ -122,26 +261,38 @@ exports.getProducts = async (req, res, next) => {
       });
     }
 
-    if (inStock === 'true') {
+    if (effectiveInStock) {
       baseFilter.totalStock = { $gt: 0 };
     }
-    if (isNewArrival === 'true') baseFilter.isNewArrival = true;
-    if (isBestSeller === 'true') baseFilter.isBestSeller = true;
+    if (isNewArrival === 'true' || parsedIntent.inferredNewArrival) baseFilter.isNewArrival = true;
+    if (isBestSeller === 'true' || parsedIntent.inferredBestSeller) baseFilter.isBestSeller = true;
     if (isFeatured === 'true') baseFilter.isFeatured = true;
+
+    const explicitColorTerms = color
+      ? color
+          .split(',')
+          .map((c) => c.trim())
+          .filter(Boolean)
+      : [];
+
+    const allSearchTokens = parsedIntent.cleanQuery
+      ? tokenizeSearchQuery(parsedIntent.cleanQuery)
+      : [];
+    const colorTokens = allSearchTokens.filter((t) => Boolean(getCanonicalColorFamily(t)));
+    const textTokens = allSearchTokens.filter((t) => !getCanonicalColorFamily(t));
 
     const filter = { ...baseFilter };
     if (baseFilter.$and) {
       filter.$and = [...baseFilter.$and];
     }
 
-    const searchTokens = hasSearch ? tokenizeSearchQuery(search) : [];
     const searchableCats = isPublicQuery
       ? allCats.filter((c) => c.isActive && c.status !== 'hidden')
       : allCats;
 
-    if (searchTokens.length > 0) {
+    if (textTokens.length > 0) {
       filter.$and = filter.$and || [];
-      for (const tok of searchTokens) {
+      for (const tok of textTokens) {
         const tokenRegex = buildTokenRegex(tok);
         const skuRegex = buildSkuRegex(tok);
         if (!tokenRegex && !skuRegex) continue;
@@ -191,35 +342,54 @@ exports.getProducts = async (req, res, next) => {
     const pageNum = Math.max(1, Number(page) || 1);
     const limitNum = Math.min(500, Math.max(1, Number(limit) || 16));
     const skip = (pageNum - 1) * limitNum;
-    const rankByRelevance = searchTokens.length > 0 && (sort === 'relevance' || sort === 'newest');
+
+    const hasColorEvaluation = colorTokens.length > 0 || explicitColorTerms.length > 0;
+    const rankByRelevance = allSearchTokens.length > 0 && (sort === 'relevance' || sort === 'newest');
+    const needsJsEvaluation = hasColorEvaluation || rankByRelevance;
+
+    const passesColorConstraints = (prod) => {
+      if (colorTokens.some((ct) => !productMatchesColorTerm(prod, ct))) {
+        return false;
+      }
+      if (
+        explicitColorTerms.length > 0 &&
+        !explicitColorTerms.some((term) => productMatchesColorTerm(prod, term))
+      ) {
+        return false;
+      }
+      return true;
+    };
 
     let products = [];
     let total = 0;
 
-    if (rankByRelevance) {
+    if (needsJsEvaluation) {
       let candidates = await Product.find(filter)
         .populate('category', 'name slug status parentCategory')
         .sort(sortObj)
-        .limit(200)
+        .limit(300)
         .lean();
 
-      if (candidates.length === 0) {
-        // Fuzzy fallback for minor spelling variations or concatenated terms
+      candidates = candidates.filter(passesColorConstraints);
+
+      if (candidates.length === 0 && textTokens.length > 0) {
+        // Fuzzy fallback for minor spelling variations while still respecting color & base filters
         const fallbackPool = await Product.find(baseFilter)
           .populate('category', 'name slug status parentCategory')
           .sort(sortObj)
           .limit(300)
           .lean();
 
-        const requiredTokens =
-          searchTokens.length <= 2 ? searchTokens.length : Math.ceil(searchTokens.length * 0.65);
+        const requiredTextTokens =
+          textTokens.length <= 2 ? textTokens.length : Math.ceil(textTokens.length * 0.65);
 
         candidates = fallbackPool
+          .filter(passesColorConstraints)
           .map((prod) => ({
             prod,
-            meta: scoreProductMatch(prod, searchTokens, catById),
+            meta: scoreProductMatch(prod, textTokens, catById),
           }))
-          .filter((entry) => entry.meta.matchedTokens >= requiredTokens && entry.meta.score >= 12)
+          .filter((entry) => entry.meta.matchedTokens >= requiredTextTokens && entry.meta.score >= 12)
           .sort((a, b) => {
             if (b.meta.matchedTokens !== a.meta.matchedTokens) {
               return b.meta.matchedTokens - a.meta.matchedTokens;
@@ -228,9 +398,9 @@ exports.getProducts = async (req, res, next) => {
             return new Date(b.prod.createdAt) - new Date(a.prod.createdAt);
           })
           .map((entry) => entry.prod);
-      } else {
+      } else if (rankByRelevance && allSearchTokens.length > 0) {
         candidates = candidates
-          .map((prod) => ({ prod, meta: scoreProductMatch(prod, searchTokens, catById) }))
+          .map((prod) => ({ prod, meta: scoreProductMatch(prod, allSearchTokens, catById) }))
           .sort((a, b) => {
             if (b.meta.matchedTokens !== a.meta.matchedTokens) {
               return b.meta.matchedTokens - a.meta.matchedTokens;
@@ -258,26 +428,6 @@ exports.getProducts = async (req, res, next) => {
         prodQuery.lean(),
         Product.countDocuments(filter),
       ]);
-
-      // Fuzzy fallback when explicit non-default sort is used and exact tokens had 0 matches
-      if (total === 0 && searchTokens.length > 0) {
-        const fallbackPool = await Product.find(baseFilter)
-          .populate('category', 'name slug status parentCategory')
-          .sort(sortObj)
-          .limit(300)
-          .lean();
-
-        const requiredTokens =
-          searchTokens.length <= 2 ? searchTokens.length : Math.ceil(searchTokens.length * 0.65);
-
-        const matched = fallbackPool.filter((prod) => {
-          const { score, matchedTokens } = scoreProductMatch(prod, searchTokens, catById);
-          return matchedTokens >= requiredTokens && score >= 12;
-        });
-
-        total = matched.length;
-        products = matched.slice(skip, skip + limitNum);
-      }
     }
 
     if (isPublicQuery) {

@@ -32,7 +32,7 @@ const seed = async () => {
   console.log('Creating users...');
   const admin = await User.create({
     name: 'Vikram Rathore (Admin)',
-    email: 'admin@rawform.in',
+    email: 'admin@redvein.in',
     password: 'Admin@123',
     phone: '+91 98200 44120',
     role: 'admin',
@@ -893,7 +893,7 @@ const seed = async () => {
   ]);
 
   console.log('Seed completed successfully!');
-  console.log('Admin Login: admin@rawform.in / Admin@123');
+  console.log('Admin Login: admin@redvein.in / Admin@123');
   console.log('Customer Login: arjun@example.com / Customer@123');
   await mongoose.connection.close();
 };

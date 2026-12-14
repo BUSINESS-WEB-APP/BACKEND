@@ -86,14 +86,66 @@ exports.getSiteSettings = async (req, res, next) => {
   }
 };
 
+const ALLOWED_SETTINGS_KEYS = [
+  'storeName',
+  'tagline',
+  'announcementEnabled',
+  'announcementText',
+  'marqueeItems',
+  'homepageSections',
+  'shippingConfig',
+  'paymentConfig',
+  'exchangePolicy',
+  'contactInfo',
+  'seoDefaults',
+  'pages',
+  'chatbotConfig',
+];
+
+const NESTED_SETTINGS_KEYS = new Set([
+  'homepageSections',
+  'shippingConfig',
+  'paymentConfig',
+  'exchangePolicy',
+  'contactInfo',
+  'seoDefaults',
+  'pages',
+  'chatbotConfig',
+]);
+
 exports.updateSiteSettings = async (req, res, next) => {
   try {
-    let settings = await SiteSettings.findOne({ key: 'global' });
-    if (!settings) {
-      settings = new SiteSettings({ key: 'global' });
+    let existing = await SiteSettings.findOne({ key: 'global' }).lean();
+    if (!existing) {
+      existing = (await SiteSettings.create({ key: 'global' })).toObject();
     }
-    Object.assign(settings, req.body);
-    await settings.save();
+
+    const updateSet = {};
+    for (const field of ALLOWED_SETTINGS_KEYS) {
+      if (req.body[field] === undefined) continue;
+      if (NESTED_SETTINGS_KEYS.has(field) && req.body[field] && typeof req.body[field] === 'object') {
+        const merged = { ...(existing[field] || {}), ...req.body[field] };
+        delete merged._id;
+        if (field === 'shippingConfig') {
+          const threshold = Number(merged.freeShippingThreshold);
+          const fee = Number(merged.standardShippingFee);
+          const tax = Number(merged.taxRatePercent);
+          merged.freeShippingThreshold = Number.isFinite(threshold) && threshold >= 0 ? threshold : 1999;
+          merged.standardShippingFee = Number.isFinite(fee) && fee >= 0 ? fee : 99;
+          merged.taxRatePercent = Number.isFinite(tax) && tax >= 0 ? tax : 0;
+        }
+        updateSet[field] = merged;
+      } else {
+        updateSet[field] = req.body[field];
+      }
+    }
+
+    const settings = await SiteSettings.findOneAndUpdate(
+      { key: 'global' },
+      { $set: updateSet },
+      { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    );
+
     cache.del('settings:global');
     cache.del('storefront:bootstrap');
     res.json({ settings });

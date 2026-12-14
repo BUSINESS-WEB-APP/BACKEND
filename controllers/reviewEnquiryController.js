@@ -65,7 +65,8 @@ exports.getAllReviewsAdmin = async (req, res, next) => {
   try {
     const reviews = await Review.find()
       .populate('product', 'name slug')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
     res.json({ reviews });
   } catch (err) {
     next(err);
@@ -113,7 +114,7 @@ exports.createEnquiry = async (req, res, next) => {
 
 exports.getAllEnquiriesAdmin = async (req, res, next) => {
   try {
-    const enquiries = await Enquiry.find().sort({ createdAt: -1 });
+    const enquiries = await Enquiry.find().sort({ createdAt: -1 }).lean();
     res.json({ enquiries });
   } catch (err) {
     next(err);

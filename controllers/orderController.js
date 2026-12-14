@@ -436,7 +436,7 @@ exports.getAllOrdersAdmin = async (req, res, next) => {
 
     const skip = (Math.max(1, Number(page)) - 1) * Number(limit);
     const [orders, total] = await Promise.all([
-      Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+      Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)).lean(),
       Order.countDocuments(filter),
     ]);
 

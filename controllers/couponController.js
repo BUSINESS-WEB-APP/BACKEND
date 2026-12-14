@@ -59,7 +59,9 @@ exports.getActiveCoupons = async (req, res, next) => {
     const coupons = await Coupon.find({
       isActive: true,
       $or: [{ expiresAt: null }, { expiresAt: { $gt: now } }],
-    }).sort({ createdAt: -1 });
+    })
+      .sort({ createdAt: -1 })
+      .lean();
     res.json({ coupons });
   } catch (err) {
     next(err);
@@ -68,7 +70,7 @@ exports.getActiveCoupons = async (req, res, next) => {
 
 exports.getAllCoupons = async (req, res, next) => {
   try {
-    const coupons = await Coupon.find().sort({ createdAt: -1 });
+    const coupons = await Coupon.find().sort({ createdAt: -1 }).lean();
     res.json({ coupons });
   } catch (err) {
     next(err);

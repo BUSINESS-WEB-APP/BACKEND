@@ -163,9 +163,23 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       Product.countDocuments(),
       Product.countDocuments({ totalStock: { $lte: 15 } }),
       Enquiry.countDocuments({ status: 'new' }),
-      Order.find().sort({ createdAt: -1 }).limit(8),
-      Product.find({ isActive: true }).sort({ soldCount: -1 }).limit(6).populate('category', 'name'),
-      Product.find({ totalStock: { $lte: 15 } }).sort({ totalStock: 1 }).limit(8).populate('category', 'name'),
+      Order.find()
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .select('orderNumber customerName totalAmount paymentMethod paymentStatus orderStatus createdAt')
+        .lean(),
+      Product.find({ isActive: true })
+        .sort({ soldCount: -1 })
+        .limit(6)
+        .select('name price discountPrice totalStock soldCount images category')
+        .populate('category', 'name')
+        .lean(),
+      Product.find({ totalStock: { $lte: 15 } })
+        .sort({ totalStock: 1 })
+        .limit(8)
+        .select('name sku totalStock category')
+        .populate('category', 'name')
+        .lean(),
       Order.aggregate([
         {
           $match: {
@@ -417,7 +431,11 @@ exports.getReportsAnalytics = async (req, res, next) => {
         { $sort: { spent: -1 } },
         { $limit: 10 },
       ]),
-      Order.find().sort({ createdAt: -1 }).limit(200),
+      Order.find()
+        .sort({ createdAt: -1 })
+        .limit(200)
+        .select('orderNumber createdAt customerName customerEmail paymentMethod paymentStatus orderStatus totalAmount')
+        .lean(),
     ]);
 
     res.json({

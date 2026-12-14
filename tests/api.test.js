@@ -78,6 +78,25 @@ test('2. Product detail, search & multi-filter endpoints', async () => {
   );
   assert.equal(filtered.status, 200);
   assert.ok(Array.isArray(filtered.data.products));
+
+  const searchCases = [
+    { q: 't shirts', min: 3 },
+    { q: 'track pants', min: 1 },
+    { q: 'bottom wear', min: 1 },
+    { q: 'RFBW011-OBS-28', min: 1 },
+    { q: 'rfts001', min: 1 },
+    { q: 'obdsidian', min: 1 },
+    { q: 'ovrsized te', min: 1 },
+  ];
+  for (const sc of searchCases) {
+    const res = await apiReq(`/products?search=${encodeURIComponent(sc.q)}&sort=relevance`);
+    assert.equal(res.status, 200);
+    assert.ok(res.data.total >= sc.min, `Expected matches for search "${sc.q}", got ${res.data.total}`);
+  }
+
+  const noMatch = await apiReq('/products?search=xyznonexistent123');
+  assert.equal(noMatch.status, 200);
+  assert.equal(noMatch.data.total, 0);
 });
 
 test('3. Authentication & role-based access control', async () => {
@@ -228,24 +247,30 @@ test('5. Admin Product CRUD, Dashboard KPIs, Reports, and Contact Enquiry workfl
   assert.equal(ordersList.status, 200);
   assert.ok(Array.isArray(ordersList.data.orders));
 
-  // Admin Create & Delete Product
+  // Admin Create -> Searchable Immediately -> Delete Product
+  const uniqueSku = `RF-TEST-${Date.now()}`;
+  const uniqueVarSku = `RF-TST-M-${Date.now()}`;
   const createProd = await apiReq('/products', {
     method: 'POST',
     token: adminToken,
     body: {
       name: 'TEST ARCHIVE TEE',
-      sku: `RF-TEST-${Date.now()}`,
+      sku: uniqueSku,
       category: sampleCategory._id,
       price: 1999,
       discountPrice: 1499,
       description: 'Integration test product',
       images: [{ url: '/uploads/catalog/tee-black.jpg', alt: 'Test' }],
       colors: [{ name: 'Black', hex: '#000000' }],
-      variants: [{ size: 'M', color: 'Black', sku: `RF-TST-M-${Date.now()}`, stock: 5 }],
+      variants: [{ size: 'M', color: 'Black', sku: uniqueVarSku, stock: 5 }],
     },
   });
   assert.equal(createProd.status, 201);
   createdProductId = createProd.data.product._id;
+
+  const findNewBySku = await apiReq(`/products?search=${encodeURIComponent(uniqueVarSku)}`);
+  assert.equal(findNewBySku.status, 200);
+  assert.ok(findNewBySku.data.products.some((p) => p._id === createdProductId));
 
   const delProd = await apiReq(`/products/${createdProductId}`, {
     method: 'DELETE',

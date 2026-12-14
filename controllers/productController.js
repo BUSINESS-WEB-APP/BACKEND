@@ -5,6 +5,13 @@ const Review = require('../models/Review');
 const { slugify } = require('../utils/helpers');
 const cache = require('../utils/cache');
 
+const {
+  tokenizeSearchQuery,
+  buildTokenRegex,
+  buildSkuRegex,
+  scoreProductMatch,
+} = require('../utils/searchHelpers');
+
 const invalidateProductCaches = () => {
   cache.invalidatePrefix('products:');
   cache.invalidatePrefix('product:');
@@ -31,50 +38,66 @@ exports.getProducts = async (req, res, next) => {
       limit = 16,
     } = req.query;
 
+    const hasSearch = Boolean(search && search.trim());
     const isPublicQuery = includeInactive !== 'true';
     const cacheKey = isPublicQuery ? `products:list:${req.originalUrl}` : '';
     if (isPublicQuery) {
       const cached = cache.get(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        res.set(
+          'Cache-Control',
+          hasSearch ? 'no-cache' : 'public, max-age=30, stale-while-revalidate=120'
+        );
         return res.json(cached);
       }
     }
 
-    const filter = {};
-    if (isPublicQuery) {
-      filter.isActive = true;
-    }
+    const allCats = await Category.find(
+      {},
+      '_id name slug description parentCategory isActive status'
+    ).lean();
+    const catById = new Map(allCats.map((c) => [String(c._id), c]));
+    const hiddenCatIds = allCats
+      .filter((c) => !c.isActive || c.status === 'hidden')
+      .map((c) => c._id);
 
-    if (search && search.trim()) {
-      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const regex = new RegExp(escaped, 'i');
-      filter.$or = [{ name: regex }, { shortDescription: regex }, { tags: regex }, { sku: regex }];
+    const baseFilter = {};
+    if (isPublicQuery) {
+      baseFilter.isActive = true;
     }
 
     if (category && category !== 'all') {
-      let targetCatId = null;
+      let targetCatDoc = null;
       if (mongoose.Types.ObjectId.isValid(category)) {
-        targetCatId = category;
+        targetCatDoc = catById.get(String(category)) || null;
       } else {
-        const catDoc = await Category.findOne({ slug: category.toLowerCase() }, '_id').lean();
-        if (catDoc) {
-          targetCatId = catDoc._id;
-        } else {
-          return res.json({ products: [], total: 0, page: 1, pages: 0 });
-        }
+        const lowerSlug = category.toLowerCase();
+        targetCatDoc = allCats.find((c) => c.slug === lowerSlug) || null;
       }
-      const childCats = await Category.find(
-        { parentCategory: targetCatId, isActive: true, status: { $ne: 'hidden' } },
-        '_id'
-      ).lean();
-      filter.category =
-        childCats.length > 0 ? { $in: [targetCatId, ...childCats.map((c) => c._id)] } : targetCatId;
+
+      if (
+        !targetCatDoc ||
+        (isPublicQuery && (!targetCatDoc.isActive || targetCatDoc.status === 'hidden'))
+      ) {
+        return res.json({ products: [], total: 0, page: 1, pages: 0 });
+      }
+
+      const childCats = allCats.filter(
+        (c) =>
+          String(c.parentCategory || '') === String(targetCatDoc._id) &&
+          (!isPublicQuery || (c.isActive && c.status !== 'hidden'))
+      );
+      baseFilter.category =
+        childCats.length > 0
+          ? { $in: [targetCatDoc._id, ...childCats.map((c) => c._id)] }
+          : targetCatDoc._id;
+    } else if (isPublicQuery && hiddenCatIds.length > 0) {
+      baseFilter.category = { $nin: hiddenCatIds };
     }
 
     if (size) {
       const sizes = size.split(',').map((s) => s.trim());
-      filter['variants'] = {
+      baseFilter['variants'] = {
         $elemMatch: {
           size: { $in: sizes },
           ...(inStock === 'true' ? { stock: { $gt: 0 } } : {}),
@@ -84,14 +107,14 @@ exports.getProducts = async (req, res, next) => {
 
     if (color) {
       const colors = color.split(',').map((c) => new RegExp(`^${c.trim()}$`, 'i'));
-      filter['colors.name'] = { $in: colors };
+      baseFilter['colors.name'] = { $in: colors };
     }
 
     if (minPrice || maxPrice) {
       const min = minPrice ? Number(minPrice) : 0;
       const max = maxPrice ? Number(maxPrice) : 9999999;
-      filter.$and = filter.$and || [];
-      filter.$and.push({
+      baseFilter.$and = baseFilter.$and || [];
+      baseFilter.$and.push({
         $or: [
           { discountPrice: { $ne: null, $gte: min, $lte: max } },
           { discountPrice: null, price: { $gte: min, $lte: max } },
@@ -100,11 +123,64 @@ exports.getProducts = async (req, res, next) => {
     }
 
     if (inStock === 'true') {
-      filter.totalStock = { $gt: 0 };
+      baseFilter.totalStock = { $gt: 0 };
     }
-    if (isNewArrival === 'true') filter.isNewArrival = true;
-    if (isBestSeller === 'true') filter.isBestSeller = true;
-    if (isFeatured === 'true') filter.isFeatured = true;
+    if (isNewArrival === 'true') baseFilter.isNewArrival = true;
+    if (isBestSeller === 'true') baseFilter.isBestSeller = true;
+    if (isFeatured === 'true') baseFilter.isFeatured = true;
+
+    const filter = { ...baseFilter };
+    if (baseFilter.$and) {
+      filter.$and = [...baseFilter.$and];
+    }
+
+    const searchTokens = hasSearch ? tokenizeSearchQuery(search) : [];
+    const searchableCats = isPublicQuery
+      ? allCats.filter((c) => c.isActive && c.status !== 'hidden')
+      : allCats;
+
+    if (searchTokens.length > 0) {
+      filter.$and = filter.$and || [];
+      for (const tok of searchTokens) {
+        const tokenRegex = buildTokenRegex(tok);
+        const skuRegex = buildSkuRegex(tok);
+        if (!tokenRegex && !skuRegex) continue;
+
+        // Match category name/slug and cascade parent matches (e.g. "bottom wear") to child categories
+        const directMatchCats = searchableCats.filter(
+          (c) =>
+            (tokenRegex &&
+              (tokenRegex.test(c.name || '') || tokenRegex.test(c.slug || ''))) ||
+            (skuRegex && skuRegex.test(c.slug || ''))
+        );
+        const directIds = new Set(directMatchCats.map((c) => String(c._id)));
+        const childMatchIds = searchableCats
+          .filter((c) => c.parentCategory && directIds.has(String(c.parentCategory)))
+          .map((c) => c._id);
+        const matchingCatIds = [...directMatchCats.map((c) => c._id), ...childMatchIds];
+
+        const orClauses = [];
+        if (tokenRegex) {
+          orClauses.push(
+            { name: tokenRegex },
+            { shortDescription: tokenRegex },
+            { tags: tokenRegex },
+            { fitType: tokenRegex },
+            { 'colors.name': tokenRegex },
+            { 'variants.color': tokenRegex }
+          );
+        }
+        if (skuRegex) {
+          orClauses.push({ sku: skuRegex }, { 'variants.sku': skuRegex }, { slug: skuRegex });
+        }
+        if (matchingCatIds.length > 0) {
+          orClauses.push({ category: { $in: matchingCatIds } });
+        }
+        if (orClauses.length > 0) {
+          filter.$and.push({ $or: orClauses });
+        }
+      }
+    }
 
     let sortObj = { createdAt: -1 };
     if (sort === 'price_asc') sortObj = { price: 1 };
@@ -113,23 +189,100 @@ exports.getProducts = async (req, res, next) => {
     else if (sort === 'rating') sortObj = { ratingAvg: -1, ratingCount: -1 };
 
     const pageNum = Math.max(1, Number(page) || 1);
-    const limitNum = Math.min(100, Math.max(1, Number(limit) || 16));
+    const limitNum = Math.min(500, Math.max(1, Number(limit) || 16));
     const skip = (pageNum - 1) * limitNum;
+    const rankByRelevance = searchTokens.length > 0 && (sort === 'relevance' || sort === 'newest');
 
-    let prodQuery = Product.find(filter)
-      .populate('category', 'name slug status parentCategory')
-      .sort(sortObj)
-      .skip(skip)
-      .limit(limitNum);
+    let products = [];
+    let total = 0;
 
-    if (isPublicQuery) {
-      prodQuery = prodQuery.select('-description -seoDescription -seoTitle');
+    if (rankByRelevance) {
+      let candidates = await Product.find(filter)
+        .populate('category', 'name slug status parentCategory')
+        .sort(sortObj)
+        .limit(200)
+        .lean();
+
+      if (candidates.length === 0) {
+        // Fuzzy fallback for minor spelling variations or concatenated terms
+        const fallbackPool = await Product.find(baseFilter)
+          .populate('category', 'name slug status parentCategory')
+          .sort(sortObj)
+          .limit(300)
+          .lean();
+
+        const requiredTokens =
+          searchTokens.length <= 2 ? searchTokens.length : Math.ceil(searchTokens.length * 0.65);
+
+        candidates = fallbackPool
+          .map((prod) => ({
+            prod,
+            meta: scoreProductMatch(prod, searchTokens, catById),
+          }))
+          .filter((entry) => entry.meta.matchedTokens >= requiredTokens && entry.meta.score >= 12)
+          .sort((a, b) => {
+            if (b.meta.matchedTokens !== a.meta.matchedTokens) {
+              return b.meta.matchedTokens - a.meta.matchedTokens;
+            }
+            if (b.meta.score !== a.meta.score) return b.meta.score - a.meta.score;
+            return new Date(b.prod.createdAt) - new Date(a.prod.createdAt);
+          })
+          .map((entry) => entry.prod);
+      } else {
+        candidates = candidates
+          .map((prod) => ({ prod, meta: scoreProductMatch(prod, searchTokens, catById) }))
+          .sort((a, b) => {
+            if (b.meta.matchedTokens !== a.meta.matchedTokens) {
+              return b.meta.matchedTokens - a.meta.matchedTokens;
+            }
+            if (b.meta.score !== a.meta.score) return b.meta.score - a.meta.score;
+            return new Date(b.prod.createdAt) - new Date(a.prod.createdAt);
+          })
+          .map((entry) => entry.prod);
+      }
+
+      total = candidates.length;
+      products = candidates.slice(skip, skip + limitNum);
+    } else {
+      let prodQuery = Product.find(filter)
+        .populate('category', 'name slug status parentCategory')
+        .sort(sortObj)
+        .skip(skip)
+        .limit(limitNum);
+
+      if (isPublicQuery) {
+        prodQuery = prodQuery.select('-description -seoDescription -seoTitle');
+      }
+
+      [products, total] = await Promise.all([
+        prodQuery.lean(),
+        Product.countDocuments(filter),
+      ]);
+
+      // Fuzzy fallback when explicit non-default sort is used and exact tokens had 0 matches
+      if (total === 0 && searchTokens.length > 0) {
+        const fallbackPool = await Product.find(baseFilter)
+          .populate('category', 'name slug status parentCategory')
+          .sort(sortObj)
+          .limit(300)
+          .lean();
+
+        const requiredTokens =
+          searchTokens.length <= 2 ? searchTokens.length : Math.ceil(searchTokens.length * 0.65);
+
+        const matched = fallbackPool.filter((prod) => {
+          const { score, matchedTokens } = scoreProductMatch(prod, searchTokens, catById);
+          return matchedTokens >= requiredTokens && score >= 12;
+        });
+
+        total = matched.length;
+        products = matched.slice(skip, skip + limitNum);
+      }
     }
 
-    const [products, total] = await Promise.all([
-      prodQuery.lean(),
-      Product.countDocuments(filter),
-    ]);
+    if (isPublicQuery) {
+      products = products.map(({ description, seoDescription, seoTitle, ...rest }) => rest);
+    }
 
     const payload = {
       products,
@@ -139,8 +292,11 @@ exports.getProducts = async (req, res, next) => {
     };
 
     if (isPublicQuery) {
-      cache.set(cacheKey, payload, 30000);
-      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      cache.set(cacheKey, payload, hasSearch ? 15000 : 30000);
+      res.set(
+        'Cache-Control',
+        hasSearch ? 'no-cache' : 'public, max-age=30, stale-while-revalidate=120'
+      );
     }
 
     res.json(payload);

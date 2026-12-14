@@ -1,7 +1,7 @@
 {
-  "name": "rawform-backend",
+  "name": "redvein-backend",
   "version": "1.0.0",
-  "description": "RAWFORM Men's Streetwear E-Commerce REST API",
+  "description": "REDVEIN Men's Streetwear E-Commerce REST API",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -10,7 +10,7 @@
     "test": "node tests/api.test.js"
   },
   "keywords": ["ecommerce", "streetwear", "mern", "razorpay"],
-  "author": "RAWFORM",
+  "author": "REDVEIN",
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {

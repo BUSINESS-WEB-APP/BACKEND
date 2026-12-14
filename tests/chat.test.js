@@ -152,7 +152,7 @@ test('4. Chatbot support escalation & admin management RBAC', async () => {
 
   const admLogin = await apiReq('/auth/admin-login', {
     method: 'POST',
-    body: { email: 'admin@rawform.in', password: 'Admin@123' },
+    body: { email: 'admin@redvein.in', password: 'Admin@123' },
   });
   assert.equal(admLogin.status, 200);
   adminToken = admLogin.data.token;

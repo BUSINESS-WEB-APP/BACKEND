@@ -33,7 +33,7 @@ function formatOrderSummary(order) {
     paymentStatus: order.paymentStatus,
     totalAmount: order.totalAmount,
     itemsCount: (order.items || []).reduce((sum, i) => sum + (i.quantity || 1), 0),
-    carrier: order.trackingDetails?.carrier || 'RAWFORM Express',
+    carrier: order.trackingDetails?.carrier || 'REDVEIN Express',
     trackingNumber: order.trackingDetails?.trackingNumber || 'Pending',
     estimatedDelivery: order.trackingDetails?.estimatedDelivery || null,
     latestNote: latest?.note || '',
@@ -141,7 +141,7 @@ async function handleOrderTrackingIntent({ text, orderNumberInput, emailInput, u
 
   return {
     reply:
-      'I can check your shipment right here. Enter your RAWFORM® Order Number (e.g. `RF-261205-2088`) and checkout email below:',
+      'I can check your shipment right here. Enter your REDVEIN Order Number (e.g. `RF-261205-2088`) and checkout email below:',
     quickReplies: ['Exchange Policy', 'Talk to Support'],
     action: { type: 'order_lookup' },
   };
@@ -299,7 +299,7 @@ async function handleProductSearchIntent(text) {
     : '/shop';
 
   return {
-    reply: `Here are top ${labelParts.join(' ')} from the RAWFORM® archive:`,
+    reply: `Here are top ${labelParts.join(' ')} from the REDVEIN archive:`,
     products: products.map(formatProductCard),
     quickReplies: ['Size Guide', 'Active Coupons', 'Track My Order', 'Talk to Support'],
     action: { type: 'link', label: 'View More in Store', to: shopPath },
@@ -342,7 +342,7 @@ exports.handleChatMessage = async (req, res, next) => {
       return res.json({
         reply:
           botConfig.welcomeMessage ||
-          'Welcome to RAWFORM®. Ask me about drops, sizing, order tracking, coupons, or store policies.',
+          'Welcome to REDVEIN. Ask me about drops, sizing, order tracking, coupons, or store policies.',
         quickReplies: quickDefaults,
       });
     }
@@ -355,7 +355,7 @@ exports.handleChatMessage = async (req, res, next) => {
     if (isSupportQuestion) {
       const contact = settings.contactInfo || {};
       return res.json({
-        reply: `You can raise a support ticket directly below and our team will reply to your email (${contact.hours || 'Mon – Sat, 10 AM – 7 PM IST'}). You can also reach us at ${contact.email || 'support@rawform.in'} or ${contact.phone || '+91 98200 44120'}.`,
+        reply: `You can raise a support ticket directly below and our team will reply to your email (${contact.hours || 'Mon – Sat, 10 AM – 7 PM IST'}). You can also reach us at ${contact.email || 'support@redvein.in'} or ${contact.phone || '+91 98200 44120'}.`,
         quickReplies: ['Best Sellers', 'Track My Order', 'Exchange Policy'],
         action: { type: 'support_form' },
       });
@@ -405,7 +405,7 @@ exports.handleChatMessage = async (req, res, next) => {
           : '';
 
       return res.json({
-        reply: `Here are the active RAWFORM® promo codes you can apply at checkout:${offerNote}`,
+        reply: `Here are the active REDVEIN promo codes you can apply at checkout:${offerNote}`,
         coupons: formattedCoupons,
         quickReplies: ['Best Sellers', 'New Drops', 'Shipping Info'],
         action: { type: 'link', label: 'Shop & Apply at Checkout', to: '/shop' },
@@ -450,7 +450,7 @@ exports.handleChatMessage = async (req, res, next) => {
     if (/\b(size\s*guide|sizing|fit|measurement|chest|waist|size\s*chart)\b/i.test(text)) {
       return res.json({
         reply:
-          '**RAWFORM® Size & Fit Guide (Boxy / Streetwear Fit)**\n• **240 GSM Tees (Chest):** S 42" • M 44" • L 46" • XL 48" • XXL 50"\n• **420 GSM Hoodies (Chest):** S 45" • M 47" • L 49" • XL 52"\n• **Bottoms / Cargos (Waist):** 28 (29") • 30 (31") • 32 (33") • 34 (35") • 36 (37")\n\nTrue to streetwear oversized drape — pick your usual size for a boxy fit, or size down one for a closer fit.',
+          '**REDVEIN Size & Fit Guide (Boxy / Streetwear Fit)**\n• **240 GSM Tees (Chest):** S 42" • M 44" • L 46" • XL 48" • XXL 50"\n• **420 GSM Hoodies (Chest):** S 45" • M 47" • L 49" • XL 52"\n• **Bottoms / Cargos (Waist):** 28 (29") • 30 (31") • 32 (33") • 34 (35") • 36 (37")\n\nTrue to streetwear oversized drape — pick your usual size for a boxy fit, or size down one for a closer fit.',
         quickReplies: ['Oversized Tees', 'Boxy Hoodies', 'Exchange Policy'],
       });
     }
@@ -464,7 +464,7 @@ exports.handleChatMessage = async (req, res, next) => {
     // 11. Fallback
     return res.json({
       reply:
-        "I didn't quite catch that, but I can help you find RAWFORM® pieces, check active coupons, explain sizing/exchanges, track your order, or connect you with support.",
+        "I didn't quite catch that, but I can help you find REDVEIN pieces, check active coupons, explain sizing/exchanges, track your order, or connect you with support.",
       quickReplies: quickDefaults,
     });
   } catch (err) {

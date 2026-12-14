@@ -134,7 +134,7 @@ test('3. Authentication & role-based access control', async () => {
 
   const admLogin = await apiReq('/auth/admin-login', {
     method: 'POST',
-    body: { email: 'admin@rawform.in', password: 'Admin@123' },
+    body: { email: 'admin@redvein.in', password: 'Admin@123' },
   });
   assert.equal(admLogin.status, 200);
   assert.equal(admLogin.data.user.role, 'admin');

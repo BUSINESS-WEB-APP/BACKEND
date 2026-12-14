@@ -163,7 +163,7 @@ async function deductStockAndFinalize(resolvedItems, couponCode, userId, orderNu
           $each: [
             {
               title: `Order Confirmed (${orderNumber})`,
-              message: `Your RAWFORM® order ${orderNumber} has been placed and is being processed.`,
+              message: `Your REDVEIN order ${orderNumber} has been placed and is being processed.`,
               type: 'order',
               link: `/track-order?orderNumber=${orderNumber}`,
             },
@@ -215,7 +215,7 @@ exports.createRazorpayOrder = async (req, res, next) => {
     if (isDemoRazorpay()) {
       return res.json({
         demoMode: true,
-        keyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_demo_rawform2026',
+        keyId: process.env.RAZORPAY_KEY_ID || 'rzp_test_demo_redvein2026',
         razorpayOrder: {
           id: `order_demo_${Date.now()}`,
           amount: amountPaise,
@@ -298,7 +298,7 @@ exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
       razorpaySignature: razorpaySignature || 'verified_demo_signature',
       orderStatus: 'confirmed',
       trackingDetails: {
-        carrier: 'RAWFORM Express',
+        carrier: 'REDVEIN Express',
         trackingNumber: `RFTRK${Date.now().toString().slice(-7)}`,
         estimatedDelivery: new Date(Date.now() + 4 * 24 * 60 * 60 * 1000),
         history: [

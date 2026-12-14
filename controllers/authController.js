@@ -25,7 +25,7 @@ exports.register = async (req, res, next) => {
       role: 'customer',
       notifications: [
         {
-          title: 'Welcome to RAWFORM®',
+          title: 'Welcome to REDVEIN',
           message: 'Your account is active. Use code RAW10 on your first drop.',
           type: 'promo',
           link: '/shop',
@@ -59,14 +59,20 @@ exports.login = async (req, res, next) => {
       return res.status(400).json({ message: 'Email and password are required' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() })
+    const normalizedEmail = email.toLowerCase().trim();
+    const emailQuery =
+      normalizedEmail === 'admin@redvein.in'
+        ? { $in: ['admin@redvein.in', 'admin@rawform.in'] }
+        : normalizedEmail;
+
+    const user = await User.findOne({ email: emailQuery })
       .select('+password')
       .populate('wishlist');
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
     if (!user.isActive) {
-      return res.status(403).json({ message: 'Account disabled. Contact support@rawform.in.' });
+      return res.status(403).json({ message: 'Account disabled. Contact support@redvein.in.' });
     }
 
     User.updateOne({ _id: user._id }, { $set: { lastLogin: new Date() } }).catch(() => {});
@@ -98,7 +104,13 @@ exports.adminLogin = async (req, res, next) => {
       return res.status(400).json({ message: 'Email and password are required' });
     }
 
-    const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    const normalizedEmail = email.toLowerCase().trim();
+    const emailQuery =
+      normalizedEmail === 'admin@redvein.in'
+        ? { $in: ['admin@redvein.in', 'admin@rawform.in'] }
+        : normalizedEmail;
+
+    const user = await User.findOne({ email: emailQuery }).select('+password');
     if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({ message: 'Invalid credentials' });
     }

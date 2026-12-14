@@ -60,7 +60,7 @@ const seed = async () => {
     ],
     notifications: [
       {
-        title: 'Welcome to RAWFORM®',
+        title: 'Welcome to REDVEIN',
         message: 'Enjoy 10% off on Drop 04 essentials with code RAW10.',
         type: 'promo',
         link: '/shop',
@@ -625,7 +625,7 @@ const seed = async () => {
   await Coupon.insertMany([
     {
       code: 'RAW10',
-      description: '10% off across all RAWFORM drops (Max discount ₹600)',
+      description: '10% off across all REDVEIN drops (Max discount ₹600)',
       discountType: 'percentage',
       discountValue: 10,
       minOrderAmount: 999,
@@ -825,7 +825,7 @@ const seed = async () => {
       razorpayPaymentId: 'pay_seed_3319',
       orderStatus: 'confirmed',
       trackingDetails: {
-        carrier: 'RAWFORM Express',
+        carrier: 'REDVEIN Express',
         trackingNumber: 'RFTRK882101',
         estimatedDelivery: new Date(now + 4 * 86400000),
         history: [

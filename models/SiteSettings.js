@@ -4,7 +4,7 @@ const siteSettingsSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'global', unique: true },
     storeName: { type: String, default: 'REDVEIN' },
-    tagline: { type: String, default: 'ENGINEERED STREETWEAR & UTILITY APPAREL' },
+    tagline: { type: String, default: 'UNISEX ARCHITECTURAL STREETWEAR & UTILITY APPAREL' },
     announcementEnabled: { type: Boolean, default: true },
     announcementText: {
       type: String,
@@ -82,18 +82,18 @@ const siteSettingsSchema = new mongoose.Schema(
       whatsapp: { type: String, default: 'https://wa.me/919820044120' },
     },
     seoDefaults: {
-      title: { type: String, default: "REDVEIN | Men's Streetwear, Oversized Tees & Utility Apparel" },
+      title: { type: String, default: 'REDVEIN | Unisex Streetwear, Oversized Tees & Utility Apparel' },
       description: {
         type: String,
         default:
-          'Shop REDVEIN heavyweight oversized tees, boxy hoodies, structured shirts & utility cargos. Engineered streetwear with express shipping across India.',
+          'Shop REDVEIN heavyweight oversized tees, boxy hoodies, structured shirts & utility cargos for men and women. Engineered unisex streetwear with express shipping across India.',
       },
     },
     pages: {
       aboutContent: {
         type: String,
         default:
-          "REDVEIN was founded in 2024 with a singular obsession: redefining Indian men's streetwear through architectural silhouettes, heavyweight custom-milled fabrics, and zero compromise on construction.\n\nEvery garment starts at the yarn level — 240 GSM combed cotton jerseys for our signature oversized tees, 420 GSM French terry for our boxy hoodies, and ripstop weaves for our cargo silhouettes. We produce in small, numbered drops to eliminate deadstock and preserve exclusivity.",
+          "REDVEIN was founded in 2024 with a singular obsession: redefining streetwear for men and women through architectural silhouettes, heavyweight custom-milled fabrics, and zero compromise on construction.\n\nEvery garment starts at the yarn level — 240 GSM combed cotton jerseys for our signature oversized tees, 420 GSM French terry for our boxy hoodies, and ripstop weaves for our cargo silhouettes. We produce in small, numbered drops to eliminate deadstock and preserve exclusivity.",
       },
       privacyPolicy: {
         type: String,

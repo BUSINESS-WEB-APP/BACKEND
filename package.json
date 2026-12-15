@@ -1,7 +1,7 @@
 {
   "name": "redvein-backend",
   "version": "1.0.0",
-  "description": "REDVEIN Men's Streetwear E-Commerce REST API",
+  "description": "REDVEIN Unisex Streetwear E-Commerce REST API",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

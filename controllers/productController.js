@@ -39,28 +39,77 @@ exports.getProductFilters = async (req, res, next) => {
   try {
     const reqGender = String(req.query.gender || '').trim().toLowerCase();
     const validGender = reqGender === 'men' || reqGender === 'women' ? reqGender : '';
-    const cacheKey = `products:filters:${validGender || 'public'}`;
+    const reqCategory = String(req.query.category || '').trim();
+    const reqInStock = req.query.inStock === 'true';
+    const reqNewArrival = req.query.isNewArrival === 'true';
+    const reqBestSeller = req.query.isBestSeller === 'true';
+
+    const cacheKey = `products:filters:${req.originalUrl}`;
     const cached = cache.get(cacheKey);
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.set('Cache-Control', 'no-cache');
       return res.json(cached);
     }
 
-    const hiddenCats = await Category.find(
-      { $or: [{ isActive: false }, { status: 'hidden' }] },
-      '_id'
+    const allCats = await Category.find(
+      {},
+      '_id slug parentCategory isActive status'
     ).lean();
-    const hiddenIds = hiddenCats.map((c) => c._id);
+    const hiddenIds = allCats
+      .filter((c) => !c.isActive || c.status === 'hidden')
+      .map((c) => c._id);
 
-    const filter = { isActive: true };
+    const baseFacetFilter = { isActive: true };
     if (validGender) {
-      filter.gender = validGender === 'men' ? { $in: ['men', null] } : 'women';
+      baseFacetFilter.gender = validGender === 'men' ? { $in: ['men', null] } : 'women';
     }
-    if (hiddenIds.length > 0) filter.category = { $nin: hiddenIds };
+    if (hiddenIds.length > 0) baseFacetFilter.category = { $nin: hiddenIds };
+    if (reqInStock) baseFacetFilter.totalStock = { $gt: 0 };
+    if (reqNewArrival) baseFacetFilter.isNewArrival = true;
+    if (reqBestSeller) baseFacetFilter.isBestSeller = true;
 
-    const prods = await Product.find(filter)
-      .select('colors variants.size variants.color price discountPrice')
+    const allScopeProds = await Product.find(baseFacetFilter)
+      .select('category colors variants.size variants.color price discountPrice')
       .lean();
+
+    // Compute per-category counts scoped to current gender/flags (before category lock)
+    const directCounts = new Map();
+    for (const p of allScopeProds) {
+      if (p.category) {
+        const cid = String(p.category);
+        directCounts.set(cid, (directCounts.get(cid) || 0) + 1);
+      }
+    }
+    const categoryCounts = {};
+    for (const c of allCats) {
+      if (!c.isActive || c.status === 'hidden') continue;
+      const cid = String(c._id);
+      let count = directCounts.get(cid) || 0;
+      const children = allCats.filter(
+        (ch) => String(ch.parentCategory || '') === cid && ch.isActive && ch.status !== 'hidden'
+      );
+      for (const ch of children) {
+        count += directCounts.get(String(ch._id)) || 0;
+      }
+      categoryCounts[cid] = count;
+    }
+
+    // Filter products down to selected category (plus children) for dynamic size/color/price facets
+    let prods = allScopeProds;
+    if (reqCategory && reqCategory !== 'all') {
+      const targetCat = mongoose.Types.ObjectId.isValid(reqCategory)
+        ? allCats.find((c) => String(c._id) === String(reqCategory))
+        : allCats.find((c) => c.slug === reqCategory.toLowerCase());
+      if (targetCat && targetCat.isActive && targetCat.status !== 'hidden') {
+        const allowedIds = new Set([String(targetCat._id)]);
+        allCats
+          .filter((ch) => String(ch.parentCategory || '') === String(targetCat._id))
+          .forEach((ch) => allowedIds.add(String(ch._id)));
+        prods = allScopeProds.filter((p) => allowedIds.has(String(p.category || '')));
+      } else {
+        prods = [];
+      }
+    }
 
     const sizeSet = new Set();
     const swatchMap = new Map();
@@ -117,6 +166,8 @@ exports.getProductFilters = async (req, res, next) => {
       sizes,
       colorFamilies,
       swatches,
+      categoryCounts,
+      totalInSection: allScopeProds.length,
       priceRange: {
         min: Number.isFinite(minPrice) ? minPrice : 0,
         max: maxPrice || 5000,
@@ -124,7 +175,7 @@ exports.getProductFilters = async (req, res, next) => {
     };
 
     cache.set(cacheKey, payload, 30000);
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.set('Cache-Control', 'no-cache');
     res.json(payload);
   } catch (err) {
     next(err);
@@ -157,10 +208,7 @@ exports.getProducts = async (req, res, next) => {
     if (isPublicQuery) {
       const cached = cache.get(cacheKey);
       if (cached) {
-        res.set(
-          'Cache-Control',
-          hasSearch ? 'no-cache' : 'public, max-age=30, stale-while-revalidate=120'
-        );
+        res.set('Cache-Control', 'no-cache');
         return res.json(cached);
       }
     }
@@ -193,6 +241,12 @@ exports.getProducts = async (req, res, next) => {
     }
 
     const reqGender = String(gender || '').trim().toLowerCase();
+    if (
+      (reqGender === 'men' && parsedIntent.inferredGender === 'women') ||
+      (reqGender === 'women' && parsedIntent.inferredGender === 'men')
+    ) {
+      return res.json({ products: [], total: 0, page: 1, pages: 0 });
+    }
     const effectiveGender =
       reqGender === 'men' || reqGender === 'women' ? reqGender : parsedIntent.inferredGender;
     if (effectiveGender === 'men') {
@@ -271,8 +325,13 @@ exports.getProducts = async (req, res, next) => {
       baseFilter.$and = baseFilter.$and || [];
       baseFilter.$and.push({
         $or: [
-          { discountPrice: { $ne: null, $gte: min, $lte: max } },
-          { discountPrice: null, price: { $gte: min, $lte: max } },
+          { discountPrice: { $ne: null, $gt: 0, $gte: min, $lte: max } },
+          {
+            $and: [
+              { $or: [{ discountPrice: null }, { discountPrice: { $lte: 0 } }] },
+              { price: { $gte: min, $lte: max } },
+            ],
+          },
         ],
       });
     }
@@ -360,8 +419,14 @@ exports.getProducts = async (req, res, next) => {
     const skip = (pageNum - 1) * limitNum;
 
     const hasColorEvaluation = colorTokens.length > 0 || explicitColorTerms.length > 0;
+    const isPriceSort = sort === 'price_asc' || sort === 'price_desc';
     const rankByRelevance = allSearchTokens.length > 0 && (sort === 'relevance' || sort === 'newest');
-    const needsJsEvaluation = hasColorEvaluation || rankByRelevance;
+    const needsJsEvaluation = hasColorEvaluation || rankByRelevance || isPriceSort;
+
+    const getEffectivePrice = (p) =>
+      p.discountPrice != null && Number(p.discountPrice) > 0
+        ? Number(p.discountPrice)
+        : Number(p.price) || 0;
 
     const passesColorConstraints = (prod) => {
       if (colorTokens.some((ct) => !productMatchesColorTerm(prod, ct))) {
@@ -427,6 +492,14 @@ exports.getProducts = async (req, res, next) => {
           .map((entry) => entry.prod);
       }
 
+      if (isPriceSort) {
+        candidates = [...candidates].sort((a, b) =>
+          sort === 'price_asc'
+            ? getEffectivePrice(a) - getEffectivePrice(b)
+            : getEffectivePrice(b) - getEffectivePrice(a)
+        );
+      }
+
       total = candidates.length;
       products = candidates.slice(skip, skip + limitNum);
     } else {
@@ -459,10 +532,7 @@ exports.getProducts = async (req, res, next) => {
 
     if (isPublicQuery) {
       cache.set(cacheKey, payload, hasSearch ? 15000 : 30000);
-      res.set(
-        'Cache-Control',
-        hasSearch ? 'no-cache' : 'public, max-age=30, stale-while-revalidate=120'
-      );
+      res.set('Cache-Control', 'no-cache');
     }
 
     res.json(payload);
@@ -477,7 +547,7 @@ exports.getProductByIdOrSlug = async (req, res, next) => {
     const cacheKey = `product:detail:${param.toLowerCase()}`;
     const cached = cache.get(cacheKey);
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.set('Cache-Control', 'no-cache');
       return res.json(cached);
     }
 
@@ -509,7 +579,7 @@ exports.getProductByIdOrSlug = async (req, res, next) => {
 
     const payload = { product, related, reviews };
     cache.set(cacheKey, payload, 30000);
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.set('Cache-Control', 'no-cache');
     res.json(payload);
   } catch (err) {
     next(err);
@@ -533,6 +603,8 @@ exports.createProduct = async (req, res, next) => {
       payload.sku = `RF-${Date.now().toString().slice(-6)}`;
     }
 
+    payload.gender = payload.gender === 'women' ? 'women' : 'men';
+
     const product = await Product.create(payload);
     await product.populate('category', 'name slug');
     invalidateProductCaches();
@@ -550,6 +622,9 @@ exports.updateProduct = async (req, res, next) => {
     }
 
     const updates = { ...req.body };
+    if (updates.gender !== undefined) {
+      updates.gender = updates.gender === 'women' ? 'women' : 'men';
+    }
     if (updates.name && !updates.slug) {
       // keep existing slug unless explicitly changed
     } else if (updates.slug) {

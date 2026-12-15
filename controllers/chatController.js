@@ -355,7 +355,7 @@ exports.handleChatMessage = async (req, res, next) => {
     if (isSupportQuestion) {
       const contact = settings.contactInfo || {};
       return res.json({
-        reply: `You can raise a support ticket directly below and our team will reply to your email (${contact.hours || 'Mon – Sat, 10 AM – 7 PM IST'}). You can also reach us at ${contact.email || 'support@redvein.in'} or ${contact.phone || '+91 98200 44120'}.`,
+        reply: `You can submit a support request directly below and our team will respond via email. You can also reach us at ${contact.email || 'redvein.co@gmail.com'} or ${contact.phone || '+91 9677493165'}.`,
         quickReplies: ['Best Sellers', 'Track My Order', 'Exchange Policy'],
         action: { type: 'support_form' },
       });

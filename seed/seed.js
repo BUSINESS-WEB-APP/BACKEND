@@ -34,7 +34,7 @@ const seed = async () => {
     name: 'Vikram Rathore (Admin)',
     email: 'admin@redvein.in',
     password: 'Admin@123',
-    phone: '+91 98200 44120',
+    phone: '+91 9677493165',
     role: 'admin',
   });
 

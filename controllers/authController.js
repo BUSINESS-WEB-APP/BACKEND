@@ -72,7 +72,7 @@ exports.login = async (req, res, next) => {
       return res.status(401).json({ message: 'Invalid email or password' });
     }
     if (!user.isActive) {
-      return res.status(403).json({ message: 'Account disabled. Contact support@redvein.in.' });
+      return res.status(403).json({ message: 'Account disabled. Contact redvein.co@gmail.com.' });
     }
 
     User.updateOne({ _id: user._id }, { $set: { lastLogin: new Date() } }).catch(() => {});

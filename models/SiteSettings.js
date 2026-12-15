@@ -8,16 +8,16 @@ const siteSettingsSchema = new mongoose.Schema(
     announcementEnabled: { type: Boolean, default: true },
     announcementText: {
       type: String,
-      default: 'Complimentary Express Shipping on Orders Above ₹1,999  •  7-Day Size Exchange Policy',
+      default: 'Free Express Shipping on orders above ₹1,999  •  Easy 7-Day Size Exchange',
     },
     marqueeItems: {
       type: [String],
       default: [
-        '240–420 GSM Heavyweight Combed Cotton',
-        'Architectural Cuts for Men & Women',
-        'Limited-Batch Streetwear Drops',
-        '7-Day Hassle-Free Size Exchanges',
-        'Dispatched Within 24 Hours Across India',
+        '240–420 GSM Heavyweight Cotton',
+        'Made for Men & Women',
+        'Fresh Streetwear Drops',
+        'Easy 7-Day Size Exchange',
+        'Dispatched Within 24 Hours',
       ],
     },
     homepageSections: {
@@ -26,15 +26,16 @@ const siteSettingsSchema = new mongoose.Schema(
       showNewArrivals: { type: Boolean, default: true },
       showOffers: { type: Boolean, default: true },
       showBestSellers: { type: Boolean, default: true },
+      showMidBanner: { type: Boolean, default: true },
       showEditorial: { type: Boolean, default: true },
-      editorialTitle: { type: String, default: 'BUILT FOR THE CONCRETE ARCHIVE' },
+      editorialTitle: { type: String, default: 'MADE FOR EVERYDAY STREETWEAR' },
       editorialSubtitle: {
         type: String,
         default:
-          'Cut from custom-milled 240–420 GSM organic cottons, garment-washed for lived-in structure and architectural drape.',
+          'Made with thick 240–420 GSM soft cotton for a clean look and lasting comfort all day.',
       },
-      editorialImage: { type: String, default: '/uploads/catalog/hero-2.jpg' },
-      editorialCtaText: { type: String, default: 'EXPLORE THE ARCHIVE' },
+      editorialImage: { type: String, default: '/hero/hero-unisex-4.jpg' },
+      editorialCtaText: { type: String, default: 'SHOP NOW' },
       editorialCtaLink: { type: String, default: '/shop' },
     },
     shippingConfig: {
@@ -52,23 +53,23 @@ const siteSettingsSchema = new mongoose.Schema(
       shortNotice: {
         type: String,
         default:
-          'Every piece is crafted in limited batches. Returns are not accepted; complimentary size exchanges are available within 7 days of delivery.',
+          'We do not accept returns, but you can easily exchange your size within 7 days of delivery.',
       },
       eligibilityWindowDays: { type: Number, default: 7 },
       conditions: {
         type: String,
         default:
-          'Garments must be unworn, unwashed, and returned with all original hang-tags and packaging intact. Size exchanges are fulfilled based on current stock availability.',
+          'Items must be unused, unwashed, and sent back with all original tags and packaging. Size exchanges depend on stock availability.',
       },
       instructions: {
         type: String,
         default:
-          'To request an exchange within 7 days of delivery, visit My Account → Order History and select "Request Exchange", or email redvein.co@gmail.com with your Order Number.',
+          'To exchange a size within 7 days of delivery, go to My Account → Order History and click "Request Exchange", or email redvein.co@gmail.com with your Order Number.',
       },
       nonExchangeableNote: {
         type: String,
         default:
-          'Archive clearance pieces, accessories, and garments showing signs of wear after delivery are ineligible for exchange unless defective upon arrival.',
+          'Clearance items, accessories, and clothes used or damaged after delivery cannot be exchanged unless damaged when delivered.',
       },
     },
     contactInfo: {
@@ -98,17 +99,17 @@ const siteSettingsSchema = new mongoose.Schema(
       privacyPolicy: {
         type: String,
         default:
-          'REDVEIN respects your privacy and is committed to protecting your personal data.\n\n1. Information We Collect: We collect your name, email address, phone number, shipping address, and order history solely to fulfill orders, share tracking updates, and enhance your shopping experience.\n\n2. Payment Security: Online transactions are processed securely via Razorpay using PCI-DSS compliant encryption. We never store your card, UPI, or banking credentials on our servers.\n\n3. Cookies & Storage: Essential browser storage is used solely for your shopping bag and account session.\n\n4. Contact: For data deletion or privacy requests, please write to redvein.co@gmail.com.',
+          'REDVEIN respects your privacy and keeps your personal details safe.\n\n1. Details We Collect: We collect your name, email address, phone number, delivery address, and order history only to deliver your orders, send tracking updates, and help you with support.\n\n2. Safe Payments: Online payments go through Razorpay with secure encryption. We never save your card, UPI, or bank details on our servers.\n\n3. Cookies: We only use basic browser storage to remember your bag items and login session.\n\n4. Contact: For any privacy request, email us at redvein.co@gmail.com.',
       },
       termsConditions: {
         type: String,
         default:
-          'Welcome to REDVEIN. By accessing or purchasing from our store, you agree to the following terms:\n\n1. Products & Pricing: All prices are listed in INR (₹) inclusive of applicable taxes unless stated otherwise.\n\n2. Payment Terms: Cash on Delivery (COD) is not available. All orders are prepaid online via Razorpay (UPI, Cards, Netbanking, and Wallets).\n\n3. 7-Day Size Exchange Policy: Every piece is crafted in small batches; returns and monetary refunds are not accepted, while size exchanges are available within 7 days of delivery.\n\n4. Intellectual Property: All REDVEIN designs, graphics, logos, and photography remain proprietary to REDVEIN.',
+          'Welcome to REDVEIN. By using or ordering from our website, you agree to these terms:\n\n1. Prices: All prices are shown in INR (₹) and include taxes unless mentioned otherwise.\n\n2. Payments: Cash on Delivery (COD) is not available. All orders are paid online through Razorpay (UPI, Cards, Netbanking, and Wallets).\n\n3. Size Exchange Only: Returns and refunds are not available, but you can easily exchange sizes within 7 days of delivery.\n\n4. Brand Content: All REDVEIN photos, designs, and logos belong to REDVEIN.',
       },
       returnRefundPolicy: {
         type: String,
         default:
-          '7-DAY SIZE EXCHANGE POLICY\n\nEvery REDVEIN piece is produced in limited batches. Returns are not accepted; complimentary size exchanges are available subject to our policy below.\n\n1. Exchange Eligibility: Size exchanges may be requested within 7 days of delivery provided items are unworn, unwashed, and retain original hang-tags and packaging.\n\n2. Defective or Incorrect Item: If you receive a damaged or incorrect garment, please report it within 48 hours of delivery with unboxing photos for a priority replacement.\n\n3. Non-Exchangeable Items: Final-sale clearance drops and worn garments are ineligible for exchange.',
+          '7-DAY SIZE EXCHANGE POLICY\n\nWe do not offer returns or refunds, but you can easily exchange your size within 7 days of delivery.\n\n1. Who Can Exchange: Items must be unused, unwashed, and have original tags and packaging intact.\n\n2. Damaged or Wrong Item: If you received a damaged or wrong product, message us within 48 hours of delivery with unboxing photos for a quick replacement.\n\n3. Items Not Eligible: Clearance items and used clothes cannot be exchanged.',
       },
     },
     chatbotConfig: {

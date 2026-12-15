@@ -124,17 +124,23 @@ exports.updateSiteSettings = async (req, res, next) => {
     for (const field of ALLOWED_SETTINGS_KEYS) {
       if (req.body[field] === undefined) continue;
       if (NESTED_SETTINGS_KEYS.has(field) && req.body[field] && typeof req.body[field] === 'object') {
-        const merged = { ...(existing[field] || {}), ...req.body[field] };
-        delete merged._id;
+        const incoming = { ...req.body[field] };
+        delete incoming._id;
         if (field === 'shippingConfig') {
+          const merged = { ...(existing[field] || {}), ...incoming };
           const threshold = Number(merged.freeShippingThreshold);
           const fee = Number(merged.standardShippingFee);
           const tax = Number(merged.taxRatePercent);
-          merged.freeShippingThreshold = Number.isFinite(threshold) && threshold >= 0 ? threshold : 1999;
-          merged.standardShippingFee = Number.isFinite(fee) && fee >= 0 ? fee : 99;
-          merged.taxRatePercent = Number.isFinite(tax) && tax >= 0 ? tax : 0;
+          incoming.freeShippingThreshold = Number.isFinite(threshold) && threshold >= 0 ? threshold : 1999;
+          incoming.standardShippingFee = Number.isFinite(fee) && fee >= 0 ? fee : 99;
+          incoming.taxRatePercent = Number.isFinite(tax) && tax >= 0 ? tax : 0;
         }
-        updateSet[field] = merged;
+        // Use dot-notation so concurrent updates to sibling sub-fields (e.g. homepageSections toggles) never clobber one another
+        for (const [subKey, subVal] of Object.entries(incoming)) {
+          if (subVal !== undefined) {
+            updateSet[`${field}.${subKey}`] = subVal;
+          }
+        }
       } else {
         updateSet[field] = req.body[field];
       }

@@ -3,6 +3,14 @@ const Product = require('../models/Product');
 const { slugify } = require('../utils/helpers');
 const cache = require('../utils/cache');
 
+const VALID_SECTIONS = ['men', 'women', 'unisex'];
+
+const normalizeSections = (raw, fallback = VALID_SECTIONS) => {
+  if (!Array.isArray(raw)) return fallback;
+  const cleaned = [...new Set(raw.map((s) => String(s || '').trim().toLowerCase()).filter((s) => VALID_SECTIONS.includes(s)))];
+  return cleaned.length > 0 ? cleaned : fallback;
+};
+
 const normalizeStatusFlags = (body, existing = null) => {
   let status = body.status;
   let isActive = body.isActive;
@@ -28,10 +36,13 @@ const invalidateCategoryCaches = () => {
 exports.getCategories = async (req, res, next) => {
   try {
     const isAll = req.query.all === 'true';
-    if (!isAll) {
+    const sectionParam = String(req.query.section || '').trim().toLowerCase();
+    const validSection = VALID_SECTIONS.includes(sectionParam) ? sectionParam : '';
+
+    if (!isAll && !validSection) {
       const cached = cache.get('categories:public');
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        res.set('Cache-Control', 'no-cache');
         return res.json({ categories: cached });
       }
     }
@@ -51,15 +62,20 @@ exports.getCategories = async (req, res, next) => {
       if (row._id) countMap[String(row._id)] = row.count;
     });
 
-    const enriched = categories.map((c) => ({
+    let enriched = categories.map((c) => ({
       ...c,
+      sections: normalizeSections(c.sections),
       status: c.status || (c.isActive ? 'available' : 'hidden'),
       productCount: countMap[String(c._id)] || 0,
     }));
 
-    if (!isAll) {
+    if (validSection) {
+      enriched = enriched.filter((c) => c.sections.includes(validSection));
+    }
+
+    if (!isAll && !validSection) {
       cache.set('categories:public', enriched, 60000);
-      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.set('Cache-Control', 'no-cache');
     }
 
     res.json({ categories: enriched });
@@ -74,7 +90,8 @@ exports.getCategoryBySlug = async (req, res, next) => {
       .populate('parentCategory', 'name slug')
       .lean();
     if (!category) return res.status(404).json({ message: 'Category not found' });
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    category.sections = normalizeSections(category.sections);
+    res.set('Cache-Control', 'no-cache');
     res.json({ category });
   } catch (err) {
     next(err);
@@ -89,6 +106,7 @@ exports.createCategory = async (req, res, next) => {
       description,
       image,
       parentCategory,
+      sections,
       displayOrder,
       showInNavbar,
       showOnHome,
@@ -99,6 +117,7 @@ exports.createCategory = async (req, res, next) => {
 
     const finalSlug = slug && slug.trim() ? slugify(slug) : slugify(name);
     const { status, isActive } = normalizeStatusFlags(req.body);
+    const cleanSections = normalizeSections(sections);
 
     const category = await Category.create({
       name: name.trim(),
@@ -106,6 +125,7 @@ exports.createCategory = async (req, res, next) => {
       description: description || '',
       image: image || '',
       parentCategory: parentCategory && String(parentCategory).trim() ? parentCategory : null,
+      sections: cleanSections,
       status,
       displayOrder: Number(displayOrder) || 0,
       isActive,
@@ -129,6 +149,9 @@ exports.updateCategory = async (req, res, next) => {
 
     const updates = { ...req.body };
     if (updates.slug) updates.slug = slugify(updates.slug);
+    if (updates.sections !== undefined) {
+      updates.sections = normalizeSections(updates.sections, normalizeSections(existing.sections));
+    }
 
     if ('parentCategory' in updates) {
       if (!updates.parentCategory || !String(updates.parentCategory).trim()) {

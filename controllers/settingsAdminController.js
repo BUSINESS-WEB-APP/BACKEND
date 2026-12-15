@@ -30,6 +30,10 @@ async function fetchPublicCategories() {
 
   const enriched = categories.map((c) => ({
     ...c,
+    sections:
+      Array.isArray(c.sections) && c.sections.length > 0
+        ? c.sections
+        : ['men', 'women', 'unisex'],
     status: c.status || (c.isActive ? 'available' : 'hidden'),
     productCount: countMap[String(c._id)] || 0,
   }));

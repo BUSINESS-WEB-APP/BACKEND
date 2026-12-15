@@ -7,6 +7,10 @@ const categorySchema = new mongoose.Schema(
     description: { type: String, default: '' },
     image: { type: String, default: '' },
     parentCategory: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null },
+    sections: {
+      type: [{ type: String, enum: ['men', 'women', 'unisex'] }],
+      default: ['men', 'women', 'unisex'],
+    },
     status: {
       type: String,
       enum: ['available', 'coming_soon', 'hidden'],

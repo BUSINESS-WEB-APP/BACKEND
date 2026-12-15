@@ -162,7 +162,7 @@ function parseSearchIntents(rawQuery = '') {
   let inferredBestSeller = false;
   let hadStructuredIntent = false;
 
-  // Explicit Section / Gender intent: e.g. "women oversized tee", "men's track pants"
+  // Explicit Section / Gender intent: e.g. "women oversized tee", "men's track pants", "unisex hoodie"
   if (/\b(?:women(?:'?s)?|ladies|girls?|female)\b/i.test(working)) {
     inferredGender = 'women';
     working = working.replace(/\b(?:women(?:'?s)?|ladies|girls?|female)\b/gi, ' ');
@@ -170,6 +170,10 @@ function parseSearchIntents(rawQuery = '') {
   } else if (/\b(?:men(?:'?s)?|menswear|male|guys?)\b/i.test(working)) {
     inferredGender = 'men';
     working = working.replace(/\b(?:men(?:'?s)?|menswear|male|guys?)\b/gi, ' ');
+    hadStructuredIntent = true;
+  } else if (/\bunisex\b/i.test(working)) {
+    inferredGender = 'unisex';
+    working = working.replace(/\bunisex\b/gi, ' ');
     hadStructuredIntent = true;
   }
 

@@ -308,6 +308,73 @@ test('5. Admin Product CRUD, Dashboard KPIs, Reports, and Contact Enquiry workfl
   });
   assert.equal(delProd.status, 200);
 
+  // Dynamic Category Sections (Men / Women / Unisex) + Unisex Product Filtering -> Cleanup
+  const catSlug = `unisex-test-cat-${Date.now()}`;
+  const createCat = await apiReq('/categories', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      name: `Unisex Test Drop ${Date.now()}`,
+      slug: catSlug,
+      sections: ['unisex'],
+      status: 'available',
+    },
+  });
+  assert.equal(createCat.status, 201);
+  assert.deepEqual(createCat.data.category.sections, ['unisex']);
+  const tempCatId = createCat.data.category._id;
+
+  const updCat = await apiReq(`/categories/${tempCatId}`, {
+    method: 'PUT',
+    token: adminToken,
+    body: { name: `Unisex Edited ${Date.now()}`, sections: ['unisex', 'women'] },
+  });
+  assert.equal(updCat.status, 200);
+  assert.deepEqual(updCat.data.category.sections, ['unisex', 'women']);
+
+  const unisexCatsRes = await apiReq('/categories?section=unisex');
+  assert.equal(unisexCatsRes.status, 200);
+  assert.ok(unisexCatsRes.data.categories.some((c) => c._id === tempCatId));
+
+  const menCatsRes = await apiReq('/categories?section=men');
+  assert.equal(menCatsRes.status, 200);
+  assert.ok(!menCatsRes.data.categories.some((c) => c._id === tempCatId));
+
+  const unisexProdSku = `RF-UNI-${Date.now()}`;
+  const createUnisexProd = await apiReq('/products', {
+    method: 'POST',
+    token: adminToken,
+    body: {
+      name: 'UNISEX ARCHIVE HOODIE TEST',
+      sku: unisexProdSku,
+      category: tempCatId,
+      gender: 'unisex',
+      price: 2499,
+      description: 'Unisex integration test item',
+      images: [{ url: '/uploads/catalog/tee-black.jpg', alt: 'Unisex Test' }],
+      colors: [{ name: 'Black', hex: '#0E0E0E' }],
+      variants: [{ size: 'L', color: 'Black', sku: `${unisexProdSku}-L`, stock: 4 }],
+    },
+  });
+  assert.equal(createUnisexProd.status, 201);
+  const tempUnisexProdId = createUnisexProd.data.product._id;
+
+  const unisexList = await apiReq(`/products?gender=unisex&category=${encodeURIComponent(catSlug)}`);
+  assert.equal(unisexList.status, 200);
+  assert.ok(unisexList.data.products.some((p) => p._id === tempUnisexProdId));
+
+  const delUnisexProd = await apiReq(`/products/${tempUnisexProdId}`, {
+    method: 'DELETE',
+    token: adminToken,
+  });
+  assert.equal(delUnisexProd.status, 200);
+
+  const delCat = await apiReq(`/categories/${tempCatId}`, {
+    method: 'DELETE',
+    token: adminToken,
+  });
+  assert.equal(delCat.status, 200);
+
   // Contact Enquiry Public Submit -> Admin Resolve -> Delete
   const enqCreate = await apiReq('/enquiries', {
     method: 'POST',

@@ -38,7 +38,7 @@ const COLOR_FAMILY_DISPLAY = [
 exports.getProductFilters = async (req, res, next) => {
   try {
     const reqGender = String(req.query.gender || '').trim().toLowerCase();
-    const validGender = reqGender === 'men' || reqGender === 'women' ? reqGender : '';
+    const validGender = ['men', 'women', 'unisex'].includes(reqGender) ? reqGender : '';
     const reqCategory = String(req.query.category || '').trim();
     const reqInStock = req.query.inStock === 'true';
     const reqNewArrival = req.query.isNewArrival === 'true';
@@ -53,7 +53,7 @@ exports.getProductFilters = async (req, res, next) => {
 
     const allCats = await Category.find(
       {},
-      '_id slug parentCategory isActive status'
+      '_id slug parentCategory sections isActive status'
     ).lean();
     const hiddenIds = allCats
       .filter((c) => !c.isActive || c.status === 'hidden')
@@ -61,7 +61,7 @@ exports.getProductFilters = async (req, res, next) => {
 
     const baseFacetFilter = { isActive: true };
     if (validGender) {
-      baseFacetFilter.gender = validGender === 'men' ? { $in: ['men', null] } : 'women';
+      baseFacetFilter.gender = validGender === 'men' ? { $in: ['men', null] } : validGender;
     }
     if (hiddenIds.length > 0) baseFacetFilter.category = { $nin: hiddenIds };
     if (reqInStock) baseFacetFilter.totalStock = { $gt: 0 };
@@ -243,17 +243,19 @@ exports.getProducts = async (req, res, next) => {
 
     const reqGender = String(gender || '').trim().toLowerCase();
     if (
-      (reqGender === 'men' && parsedIntent.inferredGender === 'women') ||
-      (reqGender === 'women' && parsedIntent.inferredGender === 'men')
+      ['men', 'women', 'unisex'].includes(reqGender) &&
+      parsedIntent.inferredGender &&
+      reqGender !== parsedIntent.inferredGender
     ) {
       return res.json({ products: [], total: 0, page: 1, pages: 0 });
     }
-    const effectiveGender =
-      reqGender === 'men' || reqGender === 'women' ? reqGender : parsedIntent.inferredGender;
+    const effectiveGender = ['men', 'women', 'unisex'].includes(reqGender)
+      ? reqGender
+      : parsedIntent.inferredGender;
     if (effectiveGender === 'men') {
       baseFilter.gender = { $in: ['men', null] };
-    } else if (effectiveGender === 'women') {
-      baseFilter.gender = 'women';
+    } else if (effectiveGender === 'women' || effectiveGender === 'unisex') {
+      baseFilter.gender = effectiveGender;
     }
 
     if (category && category !== 'all') {
@@ -604,7 +606,8 @@ exports.createProduct = async (req, res, next) => {
       payload.sku = `RF-${Date.now().toString().slice(-6)}`;
     }
 
-    payload.gender = payload.gender === 'women' ? 'women' : 'men';
+    const cleanGender = String(payload.gender || '').trim().toLowerCase();
+    payload.gender = ['men', 'women', 'unisex'].includes(cleanGender) ? cleanGender : 'men';
 
     const product = await Product.create(payload);
     await product.populate('category', 'name slug');
@@ -624,7 +627,8 @@ exports.updateProduct = async (req, res, next) => {
 
     const updates = { ...req.body };
     if (updates.gender !== undefined) {
-      updates.gender = updates.gender === 'women' ? 'women' : 'men';
+      const cleanGender = String(updates.gender || '').trim().toLowerCase();
+      updates.gender = ['men', 'women', 'unisex'].includes(cleanGender) ? cleanGender : 'men';
     }
     if (updates.name && !updates.slug) {
       // keep existing slug unless explicitly changed

@@ -19,7 +19,7 @@ const productSchema = new mongoose.Schema(
     shortDescription: { type: String, default: '' },
     description: { type: String, required: true },
     category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
-    gender: { type: String, enum: ['men', 'women'], default: 'men', index: true },
+    gender: { type: String, enum: ['men', 'women', 'unisex'], default: 'men', index: true },
     price: { type: Number, required: true, min: 0 },
     discountPrice: { type: Number, min: 0, default: null },
     images: [

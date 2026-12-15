@@ -92,6 +92,7 @@ exports.getProductFilters = async (req, res, next) => {
         count += directCounts.get(String(ch._id)) || 0;
       }
       categoryCounts[cid] = count;
+      if (c.slug) categoryCounts[c.slug] = count;
     }
 
     // Filter products down to selected category (plus children) for dynamic size/color/price facets

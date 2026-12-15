@@ -42,7 +42,7 @@ exports.getStorefrontBootstrap = async (req, res, next) => {
   try {
     const cached = cache.get('storefront:bootstrap');
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.set('Cache-Control', 'no-cache');
       return res.json(cached);
     }
 
@@ -60,7 +60,7 @@ exports.getStorefrontBootstrap = async (req, res, next) => {
     const payload = { settings, categories, banners, offers };
     cache.set('storefront:bootstrap', payload, STOREFRONT_TTL_MS);
     cache.set('settings:global', settings, STOREFRONT_TTL_MS);
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.set('Cache-Control', 'no-cache');
     res.json(payload);
   } catch (err) {
     next(err);
@@ -71,7 +71,7 @@ exports.getSiteSettings = async (req, res, next) => {
   try {
     const cached = cache.get('settings:global');
     if (cached) {
-      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.set('Cache-Control', 'no-cache');
       return res.json({ settings: cached });
     }
     let settings = await SiteSettings.findOne({ key: 'global' }).lean();
@@ -79,7 +79,7 @@ exports.getSiteSettings = async (req, res, next) => {
       settings = (await SiteSettings.create({ key: 'global' })).toObject();
     }
     cache.set('settings:global', settings, STOREFRONT_TTL_MS);
-    res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+    res.set('Cache-Control', 'no-cache');
     res.json({ settings });
   } catch (err) {
     next(err);

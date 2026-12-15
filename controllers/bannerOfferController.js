@@ -17,7 +17,7 @@ exports.getBanners = async (req, res, next) => {
       const cacheKey = `banners:${placement || 'active'}`;
       const cached = cache.get(cacheKey);
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        res.set('Cache-Control', 'no-cache');
         return res.json({ banners: cached });
       }
     }
@@ -28,7 +28,7 @@ exports.getBanners = async (req, res, next) => {
 
     if (!isAll) {
       cache.set(`banners:${placement || 'active'}`, banners, 60000);
-      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.set('Cache-Control', 'no-cache');
     }
     res.json({ banners });
   } catch (err) {
@@ -78,7 +78,7 @@ exports.getOffers = async (req, res, next) => {
     if (!isAll) {
       const cached = cache.get('offers:active');
       if (cached) {
-        res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+        res.set('Cache-Control', 'no-cache');
         return res.json({ offers: cached });
       }
     }
@@ -91,7 +91,7 @@ exports.getOffers = async (req, res, next) => {
 
     if (!isAll) {
       cache.set('offers:active', offers, 60000);
-      res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      res.set('Cache-Control', 'no-cache');
     }
     res.json({ offers });
   } catch (err) {

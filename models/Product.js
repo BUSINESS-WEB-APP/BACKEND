@@ -19,6 +19,7 @@ const productSchema = new mongoose.Schema(
     shortDescription: { type: String, default: '' },
     description: { type: String, required: true },
     category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
+    gender: { type: String, enum: ['men', 'women'], default: 'men', index: true },
     price: { type: Number, required: true, min: 0 },
     discountPrice: { type: Number, min: 0, default: null },
     images: [
@@ -63,6 +64,8 @@ productSchema.index({ isActive: 1, createdAt: -1 });
 productSchema.index({ isActive: 1, isNewArrival: 1, createdAt: -1 });
 productSchema.index({ isActive: 1, isBestSeller: 1, soldCount: -1 });
 productSchema.index({ isActive: 1, category: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, gender: 1, createdAt: -1 });
+productSchema.index({ isActive: 1, gender: 1, category: 1, createdAt: -1 });
 productSchema.index({ totalStock: 1 });
 
 module.exports = mongoose.model('Product', productSchema);

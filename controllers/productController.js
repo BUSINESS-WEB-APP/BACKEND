@@ -37,7 +37,9 @@ const COLOR_FAMILY_DISPLAY = [
 
 exports.getProductFilters = async (req, res, next) => {
   try {
-    const cacheKey = 'products:filters:public';
+    const reqGender = String(req.query.gender || '').trim().toLowerCase();
+    const validGender = reqGender === 'men' || reqGender === 'women' ? reqGender : '';
+    const cacheKey = `products:filters:${validGender || 'public'}`;
     const cached = cache.get(cacheKey);
     if (cached) {
       res.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
@@ -51,6 +53,9 @@ exports.getProductFilters = async (req, res, next) => {
     const hiddenIds = hiddenCats.map((c) => c._id);
 
     const filter = { isActive: true };
+    if (validGender) {
+      filter.gender = validGender === 'men' ? { $in: ['men', null] } : 'women';
+    }
     if (hiddenIds.length > 0) filter.category = { $nin: hiddenIds };
 
     const prods = await Product.find(filter)
@@ -131,6 +136,7 @@ exports.getProducts = async (req, res, next) => {
     const {
       search,
       category,
+      gender,
       size,
       color,
       minPrice,
@@ -163,6 +169,7 @@ exports.getProducts = async (req, res, next) => {
       ? parseSearchIntents(search)
       : {
           cleanQuery: '',
+          inferredGender: null,
           inferredSize: null,
           inferredMinPrice: null,
           inferredMaxPrice: null,
@@ -183,6 +190,15 @@ exports.getProducts = async (req, res, next) => {
     const baseFilter = {};
     if (isPublicQuery) {
       baseFilter.isActive = true;
+    }
+
+    const reqGender = String(gender || '').trim().toLowerCase();
+    const effectiveGender =
+      reqGender === 'men' || reqGender === 'women' ? reqGender : parsedIntent.inferredGender;
+    if (effectiveGender === 'men') {
+      baseFilter.gender = { $in: ['men', null] };
+    } else if (effectiveGender === 'women') {
+      baseFilter.gender = 'women';
     }
 
     if (category && category !== 'all') {
@@ -478,6 +494,7 @@ exports.getProductByIdOrSlug = async (req, res, next) => {
       Product.find({
         _id: { $ne: product._id },
         category: product.category?._id,
+        ...(product.gender ? { gender: product.gender } : {}),
         isActive: true,
       })
         .select('-description -seoDescription -seoTitle')

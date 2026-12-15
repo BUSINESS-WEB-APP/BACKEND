@@ -153,6 +153,7 @@ function productMatchesColorTerm(product, rawTerm) {
  */
 function parseSearchIntents(rawQuery = '') {
   let working = String(rawQuery || '').trim();
+  let inferredGender = null;
   let inferredSize = null;
   let inferredMinPrice = null;
   let inferredMaxPrice = null;
@@ -160,6 +161,17 @@ function parseSearchIntents(rawQuery = '') {
   let inferredNewArrival = false;
   let inferredBestSeller = false;
   let hadStructuredIntent = false;
+
+  // Explicit Section / Gender intent: e.g. "women oversized tee", "men's track pants"
+  if (/\b(?:women(?:'?s)?|ladies|girls?|female)\b/i.test(working)) {
+    inferredGender = 'women';
+    working = working.replace(/\b(?:women(?:'?s)?|ladies|girls?|female)\b/gi, ' ');
+    hadStructuredIntent = true;
+  } else if (/\b(?:men(?:'?s)?|menswear|male|guys?)\b/i.test(working)) {
+    inferredGender = 'men';
+    working = working.replace(/\b(?:men(?:'?s)?|menswear|male|guys?)\b/gi, ' ');
+    hadStructuredIntent = true;
+  }
 
   // Price range: e.g. "1000 to 2000" or "₹1000 - ₹2000"
   const rangeMatch = working.match(/₹?\s*(\d{2,6})\s*(?:to|-|–|—)\s*₹?\s*(\d{2,6})\b/i);
@@ -229,6 +241,7 @@ function parseSearchIntents(rawQuery = '') {
 
   return {
     cleanQuery,
+    inferredGender,
     inferredSize,
     inferredMinPrice,
     inferredMaxPrice,

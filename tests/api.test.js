@@ -106,9 +106,19 @@ test('2. Product detail, search & multi-filter endpoints', async () => {
     assert.ok(res.data.total >= sc.min, `Expected matches for search "${sc.q}", got ${res.data.total}`);
   }
 
-  const greyTrackPants = await apiReq('/products?search=Grey%20Track%20Pants');
-  assert.equal(greyTrackPants.status, 200);
-  assert.equal(greyTrackPants.data.total, 0);
+  const greyMenTrackPants = await apiReq('/products?search=Grey%20Track%20Pants&gender=men');
+  assert.equal(greyMenTrackPants.status, 200);
+  assert.equal(greyMenTrackPants.data.total, 0);
+
+  const womenRes = await apiReq('/products?gender=women');
+  assert.equal(womenRes.status, 200);
+  assert.ok(womenRes.data.total >= 1);
+  assert.ok(womenRes.data.products.every((p) => p.gender === 'women'));
+
+  const menRes = await apiReq('/products?gender=men');
+  assert.equal(menRes.status, 200);
+  assert.ok(menRes.data.total >= 1);
+  assert.ok(menRes.data.products.every((p) => p.gender === 'men'));
 
   const combinedMulti = await apiReq('/products?color=Black,White&size=M&maxPrice=1600&inStock=true');
   assert.equal(combinedMulti.status, 200);

@@ -212,7 +212,8 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       totalOrders,
       pendingOrders,
       completedOrders,
-      totalCustomers,
+      registeredCustomerUsers,
+      orderBuyerAgg,
       totalProducts,
       lowStockCount,
       newEnquiriesCount,
@@ -224,7 +225,6 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       monthlyAgg,
       statusBreakdown,
       topCategories,
-      customerGrowthAgg,
     ] = await Promise.all([
       Order.aggregate([
         { $match: { orderStatus: { $nin: ['cancelled', 'returned'] } } },
@@ -251,7 +251,16 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         },
       }),
       Order.countDocuments({ orderStatus: { $in: ['delivered', 'exchanged'] } }),
-      User.countDocuments({ role: 'customer' }),
+      User.find({ role: 'customer' }).select('email createdAt').lean(),
+      Order.aggregate([
+        { $match: { customerEmail: { $nin: [null, ''] } } },
+        {
+          $group: {
+            _id: { $toLower: '$customerEmail' },
+            firstOrderAt: { $min: '$createdAt' },
+          },
+        },
+      ]),
       Product.countDocuments(),
       Product.countDocuments({ totalStock: { $lte: 15 } }),
       Enquiry.countDocuments({ status: 'new' }),
@@ -355,16 +364,6 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         { $sort: { revenue: -1 } },
         { $limit: 5 },
       ]),
-      User.aggregate([
-        { $match: { role: 'customer', createdAt: { $gte: monthlySince } } },
-        {
-          $group: {
-            _id: { $dateToString: { format: '%Y-%m', date: '$createdAt', timezone: '+05:30' } },
-            count: { $sum: 1 },
-          },
-        },
-        { $sort: { _id: 1 } },
-      ]),
     ]);
 
     // 14-Day IST series
@@ -409,9 +408,32 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       });
     }
 
+    // Merge registered customers & order buyers for consistent KPI + growth chart
+    const customerSeen = new Map();
+    for (const u of registeredCustomerUsers) {
+      const key = String(u.email || '').trim().toLowerCase();
+      if (!key) continue;
+      customerSeen.set(key, u.createdAt || new Date());
+    }
+    for (const o of orderBuyerAgg) {
+      const key = String(o._id || '').trim().toLowerCase();
+      if (!key) continue;
+      if (!customerSeen.has(key)) {
+        customerSeen.set(key, o.firstOrderAt || new Date());
+      } else if (o.firstOrderAt && o.firstOrderAt < customerSeen.get(key)) {
+        customerSeen.set(key, o.firstOrderAt);
+      }
+    }
+    const totalCustomers = customerSeen.size;
+    const custMap = new Map();
+    for (const joinedAt of customerSeen.values()) {
+      const p = getISTParts(new Date(joinedAt));
+      const mKey = `${p.year}-${String(p.month + 1).padStart(2, '0')}`;
+      custMap.set(mKey, (custMap.get(mKey) || 0) + 1);
+    }
+
     // 6-Month IST series & Customer growth
     const monthlyMap = new Map(monthlyAgg.map((x) => [x._id, x]));
-    const custMap = new Map(customerGrowthAgg.map((x) => [x._id, x]));
     const monthlySeries = [];
     const customerGrowth = [];
     for (let m = 5; m >= 0; m--) {
@@ -424,7 +446,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         year: '2-digit',
       });
       const foundRev = monthlyMap.get(key);
-      const foundCust = custMap.get(key);
+      const foundCust = custMap.get(key) || 0;
       monthlySeries.push({
         key,
         label,
@@ -434,7 +456,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       customerGrowth.push({
         key,
         label,
-        customers: foundCust ? foundCust.count : 0,
+        customers: foundCust,
       });
     }
 
@@ -570,34 +592,96 @@ exports.getReportsAnalytics = async (req, res, next) => {
 
 exports.getCustomersAdmin = async (req, res, next) => {
   try {
-    const { search } = req.query;
-    const filter = { role: 'customer' };
-    if (search && search.trim()) {
-      const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const rx = new RegExp(escaped, 'i');
-      filter.$or = [{ name: rx }, { email: rx }, { phone: rx }];
-    }
-
-    const customers = await User.find(filter).sort({ createdAt: -1 }).lean();
-    const orderStats = await Order.aggregate([
-      { $match: { user: { $ne: null } } },
-      {
-        $group: {
-          _id: '$user',
-          orderCount: { $sum: 1 },
-          totalSpent: { $sum: '$totalAmount' },
-        },
-      },
+    const search = String(req.query.search || '').trim();
+    const [registeredCustomers, allOrders] = await Promise.all([
+      User.find({ role: 'customer' }).select('-password').sort({ createdAt: -1 }).lean(),
+      Order.find()
+        .sort({ createdAt: -1 })
+        .select('user customerName customerEmail customerPhone shippingAddress totalAmount createdAt')
+        .lean(),
     ]);
 
-    const statsMap = new Map(orderStats.map((s) => [String(s._id), s]));
-    const enriched = customers.map((c) => ({
-      ...c,
-      orderCount: statsMap.get(String(c._id))?.orderCount || 0,
-      totalSpent: statsMap.get(String(c._id))?.totalSpent || 0,
-    }));
+    const statsByUserId = new Map();
+    const statsByEmail = new Map();
 
-    res.json({ customers: enriched });
+    for (const ord of allOrders) {
+      const amount = Number(ord.totalAmount) || 0;
+      if (ord.user) {
+        const uid = String(ord.user);
+        const prev = statsByUserId.get(uid) || { orderCount: 0, totalSpent: 0 };
+        prev.orderCount += 1;
+        prev.totalSpent += amount;
+        statsByUserId.set(uid, prev);
+      }
+
+      const emailKey = String(ord.customerEmail || '').trim().toLowerCase();
+      if (emailKey) {
+        const prev = statsByEmail.get(emailKey) || {
+          email: ord.customerEmail,
+          name: ord.shippingAddress?.fullName || ord.customerName || '',
+          phone: ord.customerPhone || ord.shippingAddress?.phone || '',
+          shippingAddress: ord.shippingAddress || null,
+          orderCount: 0,
+          totalSpent: 0,
+          firstOrderAt: ord.createdAt,
+          lastOrderAt: ord.createdAt,
+        };
+        prev.orderCount += 1;
+        prev.totalSpent += amount;
+        if (!prev.shippingAddress && ord.shippingAddress) prev.shippingAddress = ord.shippingAddress;
+        if (ord.createdAt && (!prev.firstOrderAt || ord.createdAt < prev.firstOrderAt)) {
+          prev.firstOrderAt = ord.createdAt;
+        }
+        statsByEmail.set(emailKey, prev);
+      }
+    }
+
+    const seenEmails = new Set();
+    const combined = registeredCustomers.map((c) => {
+      const emailKey = String(c.email || '').trim().toLowerCase();
+      if (emailKey) seenEmails.add(emailKey);
+      const userStat = statsByUserId.get(String(c._id));
+      const emailStat = emailKey ? statsByEmail.get(emailKey) : null;
+      const orderCount = Math.max(userStat?.orderCount || 0, emailStat?.orderCount || 0);
+      const totalSpent = Math.max(userStat?.totalSpent || 0, emailStat?.totalSpent || 0);
+      return {
+        ...c,
+        isGuest: false,
+        orderCount,
+        totalSpent,
+      };
+    });
+
+    for (const [emailKey, row] of statsByEmail.entries()) {
+      if (seenEmails.has(emailKey)) continue;
+      combined.push({
+        _id: `guest:${emailKey}`,
+        name: row.name || emailKey,
+        email: row.email || emailKey,
+        phone: row.phone || '',
+        addresses: row.shippingAddress ? [row.shippingAddress] : [],
+        isActive: true,
+        isGuest: true,
+        orderCount: row.orderCount,
+        totalSpent: row.totalSpent,
+        createdAt: row.firstOrderAt || new Date(),
+      });
+    }
+
+    const filtered = search
+      ? combined.filter((c) => {
+          const q = search.toLowerCase();
+          return (
+            String(c.name || '').toLowerCase().includes(q) ||
+            String(c.email || '').toLowerCase().includes(q) ||
+            String(c.phone || '').toLowerCase().includes(q)
+          );
+        })
+      : combined;
+
+    filtered.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    res.json({ customers: filtered });
   } catch (err) {
     next(err);
   }
@@ -605,10 +689,40 @@ exports.getCustomersAdmin = async (req, res, next) => {
 
 exports.getCustomerDetailAdmin = async (req, res, next) => {
   try {
-    const customer = await User.findById(req.params.id);
+    const rawId = decodeURIComponent(String(req.params.id || ''));
+    if (rawId.startsWith('guest:')) {
+      const email = rawId.slice('guest:'.length).trim().toLowerCase();
+      if (!email) return res.status(404).json({ message: 'Customer not found' });
+      const escaped = email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const orders = await Order.find({
+        customerEmail: new RegExp(`^${escaped}$`, 'i'),
+      })
+        .sort({ createdAt: -1 })
+        .lean();
+      if (orders.length === 0) return res.status(404).json({ message: 'Customer not found' });
+      const latest = orders[0];
+      return res.json({
+        customer: {
+          _id: rawId,
+          name: latest.shippingAddress?.fullName || latest.customerName || email,
+          email: latest.customerEmail || email,
+          phone: latest.customerPhone || latest.shippingAddress?.phone || '',
+          isActive: true,
+          isGuest: true,
+          addresses: latest.shippingAddress ? [latest.shippingAddress] : [],
+        },
+        orders,
+      });
+    }
+
+    const customer = await User.findById(rawId).select('-password');
     if (!customer) return res.status(404).json({ message: 'Customer not found' });
+    const escapedEmail = String(customer.email || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const orders = await Order.find({
-      $or: [{ user: customer._id }, { customerEmail: customer.email }],
+      $or: [
+        { user: customer._id },
+        ...(escapedEmail ? [{ customerEmail: new RegExp(`^${escapedEmail}$`, 'i') }] : []),
+      ],
     }).sort({ createdAt: -1 });
     res.json({ customer, orders });
   } catch (err) {

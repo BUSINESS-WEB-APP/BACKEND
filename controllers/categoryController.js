@@ -4,8 +4,9 @@ const { slugify } = require('../utils/helpers');
 const cache = require('../utils/cache');
 
 const VALID_SECTIONS = ['men', 'women', 'unisex'];
+const DEFAULT_ACTIVE_SECTIONS = ['men', 'women'];
 
-const normalizeSections = (raw, fallback = VALID_SECTIONS) => {
+const normalizeSections = (raw, fallback = DEFAULT_ACTIVE_SECTIONS) => {
   if (!Array.isArray(raw)) return fallback;
   const cleaned = [...new Set(raw.map((s) => String(s || '').trim().toLowerCase()).filter((s) => VALID_SECTIONS.includes(s)))];
   return cleaned.length > 0 ? cleaned : fallback;

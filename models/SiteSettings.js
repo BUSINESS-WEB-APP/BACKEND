@@ -28,6 +28,7 @@ const siteSettingsSchema = new mongoose.Schema(
       showBestSellers: { type: Boolean, default: true },
       showMidBanner: { type: Boolean, default: true },
       showEditorial: { type: Boolean, default: true },
+      showUnisex: { type: Boolean, default: false },
       editorialTitle: { type: String, default: 'TWO BROTHERS. ONE VISION.' },
       editorialSubtitle: {
         type: String,

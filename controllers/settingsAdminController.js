@@ -33,7 +33,7 @@ async function fetchPublicCategories() {
     sections:
       Array.isArray(c.sections) && c.sections.length > 0
         ? c.sections
-        : ['men', 'women', 'unisex'],
+        : ['men', 'women'],
     status: c.status || (c.isActive ? 'available' : 'hidden'),
     productCount: countMap[String(c._id)] || 0,
   }));

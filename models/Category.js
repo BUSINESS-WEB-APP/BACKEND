@@ -9,7 +9,7 @@ const categorySchema = new mongoose.Schema(
     parentCategory: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', default: null },
     sections: {
       type: [{ type: String, enum: ['men', 'women', 'unisex'] }],
-      default: ['men', 'women', 'unisex'],
+      default: ['men', 'women'],
     },
     status: {
       type: String,

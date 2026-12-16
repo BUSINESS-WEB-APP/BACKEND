@@ -684,12 +684,12 @@ const seed = async () => {
       showOffers: true,
       showBestSellers: true,
       showEditorial: true,
-      editorialTitle: 'BUILT FOR THE CONCRETE ARCHIVE',
+      editorialTitle: 'TWO BROTHERS. ONE VISION.',
       editorialSubtitle:
-        'Cut from custom-milled 240–420 GSM organic cottons, garment-washed for lived-in structure and architectural drape.',
-      editorialImage: '/uploads/catalog/hero-2.jpg',
-      editorialCtaText: 'EXPLORE THE ARCHIVE',
-      editorialCtaLink: '/shop',
+        'Started by two brothers with a simple goal — making clean, heavyweight streetwear for men and women that feels good every day and lets you wear your own style.',
+      editorialImage: '/redvein-brothers-story.jpg',
+      editorialCtaText: 'READ OUR STORY',
+      editorialCtaLink: '/about',
     },
   });
 

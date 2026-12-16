@@ -28,15 +28,15 @@ const siteSettingsSchema = new mongoose.Schema(
       showBestSellers: { type: Boolean, default: true },
       showMidBanner: { type: Boolean, default: true },
       showEditorial: { type: Boolean, default: true },
-      editorialTitle: { type: String, default: 'MADE FOR EVERYDAY STREETWEAR' },
+      editorialTitle: { type: String, default: 'TWO BROTHERS. ONE VISION.' },
       editorialSubtitle: {
         type: String,
         default:
-          'Made with thick 240–420 GSM soft cotton for a clean look and lasting comfort all day.',
+          'Started by two brothers with a simple goal — making clean, heavyweight streetwear for men and women that feels good every day and lets you wear your own style.',
       },
-      editorialImage: { type: String, default: '/hero/hero-unisex-4.jpg' },
-      editorialCtaText: { type: String, default: 'SHOP NOW' },
-      editorialCtaLink: { type: String, default: '/shop' },
+      editorialImage: { type: String, default: '/redvein-brothers-story.jpg' },
+      editorialCtaText: { type: String, default: 'READ OUR STORY' },
+      editorialCtaLink: { type: String, default: '/about' },
     },
     shippingConfig: {
       freeShippingThreshold: { type: Number, default: 1999 },

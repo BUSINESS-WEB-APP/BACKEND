@@ -28,6 +28,23 @@ const notificationSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+const cartItemSchema = new mongoose.Schema(
+  {
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
+    name: { type: String, required: true, trim: true },
+    slug: { type: String, default: '', trim: true },
+    image: { type: String, default: '' },
+    size: { type: String, required: true, trim: true },
+    color: { type: String, required: true, trim: true },
+    sku: { type: String, default: '' },
+    price: { type: Number, required: true },
+    mrp: { type: Number, default: 0 },
+    quantity: { type: Number, default: 1, min: 1 },
+    maxStock: { type: Number, default: 99 },
+  },
+  { _id: false }
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -38,6 +55,7 @@ const userSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true },
     addresses: [addressSchema],
     wishlist: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }],
+    cart: [cartItemSchema],
     notifications: [notificationSchema],
     lastLogin: { type: Date },
     resetCode: { type: String, select: false },

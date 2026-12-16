@@ -2,6 +2,19 @@ const User = require('../models/User');
 const { generateToken } = require('../utils/helpers');
 const { invalidateUserCache } = require('../middleware/auth');
 
+exports.checkEmail = async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email) {
+      return res.status(400).json({ message: 'Email is required' });
+    }
+    const exists = Boolean(await User.exists({ email }));
+    res.json({ exists });
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.register = async (req, res, next) => {
   try {
     const { name, email, password, phone } = req.body;
@@ -12,14 +25,15 @@ exports.register = async (req, res, next) => {
       return res.status(400).json({ message: 'Password must be at least 6 characters' });
     }
 
-    const exists = await User.exists({ email: email.toLowerCase() });
+    const normalizedEmail = email.toLowerCase().trim();
+    const exists = await User.exists({ email: normalizedEmail });
     if (exists) {
       return res.status(409).json({ message: 'An account with this email already exists' });
     }
 
     const user = await User.create({
-      name,
-      email: email.toLowerCase(),
+      name: name.trim(),
+      email: normalizedEmail,
       password,
       phone: phone || '',
       role: 'customer',
@@ -44,6 +58,7 @@ exports.register = async (req, res, next) => {
         role: user.role,
         addresses: user.addresses,
         wishlist: user.wishlist,
+        cart: user.cart || [],
         notifications: user.notifications,
       },
     });
@@ -89,6 +104,7 @@ exports.login = async (req, res, next) => {
         role: user.role,
         addresses: user.addresses,
         wishlist: user.wishlist,
+        cart: user.cart || [],
         notifications: user.notifications,
       },
     });
@@ -266,6 +282,39 @@ exports.toggleWishlist = async (req, res, next) => {
     invalidateUserCache(user._id);
     await user.populate('wishlist');
     res.json({ added, wishlist: user.wishlist });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.syncCart = async (req, res, next) => {
+  try {
+    const incoming = Array.isArray(req.body?.items) ? req.body.items : [];
+    const normalized = incoming
+      .filter((i) => i && i.productId && i.size && i.color)
+      .map((i) => ({
+        productId: i.productId,
+        name: String(i.name || ''),
+        slug: String(i.slug || ''),
+        image: String(i.image || ''),
+        size: String(i.size),
+        color: String(i.color),
+        sku: String(i.sku || ''),
+        price: Number(i.price) || 0,
+        mrp: Number(i.mrp) || 0,
+        quantity: Math.max(1, Number(i.quantity) || 1),
+        maxStock: Math.max(1, Number(i.maxStock) || 99),
+      }));
+
+    const user = await User.findByIdAndUpdate(
+      req.user._id,
+      { $set: { cart: normalized } },
+      { new: true }
+    )
+      .select('cart')
+      .lean();
+    invalidateUserCache(req.user._id);
+    res.json({ cart: user?.cart || [] });
   } catch (err) {
     next(err);
   }

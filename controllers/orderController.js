@@ -158,6 +158,7 @@ async function deductStockAndFinalize(resolvedItems, couponCode, userId, orderNu
 
   if (userId) {
     await User.findByIdAndUpdate(userId, {
+      $set: { cart: [] },
       $push: {
         notifications: {
           $each: [
@@ -245,6 +246,10 @@ exports.createRazorpayOrder = async (req, res, next) => {
 
 exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
   try {
+    if (!req.user?._id) {
+      return res.status(401).json({ message: 'Please sign in or create an account to complete checkout' });
+    }
+
     const {
       items,
       couponCode,
@@ -258,7 +263,8 @@ exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
       demoMode,
     } = req.body;
 
-    if (!shippingAddress || !customerEmail || !customerPhone) {
+    const finalEmail = customerEmail || req.user.email;
+    if (!shippingAddress || !finalEmail || !customerPhone) {
       return res.status(400).json({ message: 'Shipping address, email, and phone are required' });
     }
 
@@ -278,10 +284,10 @@ exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
 
     const order = await Order.create({
       orderNumber,
-      user: req.user?._id || null,
-      isGuest: !req.user,
-      customerName: customerName || shippingAddress.fullName,
-      customerEmail,
+      user: req.user._id,
+      isGuest: false,
+      customerName: customerName || shippingAddress.fullName || req.user.name,
+      customerEmail: finalEmail,
       customerPhone,
       shippingAddress,
       items: summary.resolvedItems,

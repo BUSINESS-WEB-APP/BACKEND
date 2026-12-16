@@ -4,9 +4,9 @@ const orderController = require('../controllers/orderController');
 const { protect, optionalAuth, adminOnly } = require('../middleware/auth');
 
 router.post('/checkout-quote', optionalAuth, orderController.getCheckoutQuote);
-router.post('/razorpay/create-order', optionalAuth, orderController.createRazorpayOrder);
-router.post('/razorpay/verify', optionalAuth, orderController.verifyRazorpayAndPlaceOrder);
-router.post('/cod', optionalAuth, orderController.placeCodOrder);
+router.post('/razorpay/create-order', protect, orderController.createRazorpayOrder);
+router.post('/razorpay/verify', protect, orderController.verifyRazorpayAndPlaceOrder);
+router.post('/cod', protect, orderController.placeCodOrder);
 
 router.get('/my', protect, orderController.getMyOrders);
 router.get('/track/:orderNumber', optionalAuth, orderController.trackOrder);

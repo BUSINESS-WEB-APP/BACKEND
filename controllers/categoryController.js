@@ -75,9 +75,9 @@ exports.getCategories = async (req, res, next) => {
 
     if (!isAll && !validSection) {
       cache.set('categories:public', enriched, 60000);
-      res.set('Cache-Control', 'no-cache');
     }
 
+    res.set('Cache-Control', 'no-store, no-cache');
     res.json({ categories: enriched });
   } catch (err) {
     next(err);

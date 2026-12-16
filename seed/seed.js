@@ -687,7 +687,7 @@ const seed = async () => {
       editorialTitle: 'TWO BROTHERS. ONE VISION.',
       editorialSubtitle:
         'Started by two brothers with a simple goal — making clean, heavyweight streetwear for men and women that feels good every day and lets you wear your own style.',
-      editorialImage: '/redvein-brothers-story.jpg',
+      editorialImage: '/redvein-story-hoodie.jpg',
       editorialCtaText: 'READ OUR STORY',
       editorialCtaLink: '/about',
     },

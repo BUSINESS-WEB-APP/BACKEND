@@ -4,10 +4,12 @@ const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
 const morgan = require('morgan');
+const fs = require('fs');
 const path = require('path');
 
 const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
+const UploadedMedia = require('./models/UploadedMedia');
 
 const authRoutes = require('./routes/authRoutes');
 const productRoutes = require('./routes/productRoutes');
@@ -62,13 +64,57 @@ if (process.env.NODE_ENV !== 'test') {
   app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 }
 
-// Serve uploaded images with aggressive caching
+// Serve uploaded images with aggressive caching, falling back to MongoDB storage after ephemeral restarts
+const uploadsRoot = path.join(__dirname, 'uploads');
 app.use(
   '/uploads',
-  express.static(path.join(__dirname, 'uploads'), {
+  express.static(uploadsRoot, {
     maxAge: '7d',
   })
 );
+
+app.get('/uploads/:folder/:filename', async (req, res, next) => {
+  try {
+    const folder = String(req.params.folder || '');
+    const filename = String(req.params.filename || '');
+    if (
+      !/^[a-zA-Z0-9_-]+$/.test(folder) ||
+      !/^[a-zA-Z0-9._-]+$/.test(filename) ||
+      filename.includes('..')
+    ) {
+      return next();
+    }
+
+    const url = `/uploads/${folder}/${filename}`;
+    const media = await UploadedMedia.findOne({ url }).select('data contentType');
+    if (!media || !media.data) {
+      return next();
+    }
+
+    const buf = Buffer.isBuffer(media.data)
+      ? media.data
+      : Buffer.from(media.data.buffer || media.data);
+
+    // Warm local disk cache asynchronously so subsequent hits skip MongoDB.
+    try {
+      const folderDir = path.join(uploadsRoot, folder);
+      fs.mkdirSync(folderDir, { recursive: true });
+      fs.writeFileSync(path.join(folderDir, filename), buf);
+    } catch {
+      // Ignore disk cache warm errors.
+    }
+
+    res.set('Content-Type', media.contentType || 'application/octet-stream');
+    res.set('Cache-Control', 'public, max-age=604800');
+    res.set('X-Content-Type-Options', 'nosniff');
+    if (media.contentType === 'image/svg+xml') {
+      res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'");
+    }
+    return res.send(buf);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 app.use('/', seoRoutes);
 

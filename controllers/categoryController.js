@@ -147,17 +147,38 @@ exports.updateCategory = async (req, res, next) => {
     const existing = await Category.findById(req.params.id);
     if (!existing) return res.status(404).json({ message: 'Category not found' });
 
-    const updates = { ...req.body };
-    if (updates.slug) updates.slug = slugify(updates.slug);
-    if (updates.sections !== undefined) {
-      updates.sections = normalizeSections(updates.sections, normalizeSections(existing.sections));
+    const updates = {};
+    const stringFields = ['name', 'description', 'image', 'seoTitle', 'seoDescription'];
+    for (const f of stringFields) {
+      if (req.body[f] !== undefined) {
+        updates[f] = f === 'name' ? String(req.body[f]).trim() : req.body[f];
+      }
+    }
+    if (req.body.slug !== undefined && String(req.body.slug).trim()) {
+      updates.slug = slugify(req.body.slug);
+    } else if (updates.name && !req.body.slug) {
+      // Keep existing slug unless explicitly changed
+    }
+    if (req.body.displayOrder !== undefined) {
+      updates.displayOrder = Number(req.body.displayOrder) || 0;
+    }
+    if (req.body.showInNavbar !== undefined) {
+      updates.showInNavbar = Boolean(req.body.showInNavbar);
+    }
+    if (req.body.showOnHome !== undefined) {
+      updates.showOnHome = Boolean(req.body.showOnHome);
+    }
+    if (req.body.sections !== undefined) {
+      updates.sections = normalizeSections(req.body.sections, normalizeSections(existing.sections));
     }
 
-    if ('parentCategory' in updates) {
-      if (!updates.parentCategory || !String(updates.parentCategory).trim()) {
+    if ('parentCategory' in req.body) {
+      if (!req.body.parentCategory || !String(req.body.parentCategory).trim()) {
         updates.parentCategory = null;
-      } else if (String(updates.parentCategory) === String(req.params.id)) {
+      } else if (String(req.body.parentCategory) === String(req.params.id)) {
         return res.status(400).json({ message: 'A category cannot be its own parent.' });
+      } else {
+        updates.parentCategory = req.body.parentCategory;
       }
     }
 
@@ -168,8 +189,11 @@ exports.updateCategory = async (req, res, next) => {
     const category = await Category.findByIdAndUpdate(req.params.id, updates, {
       returnDocument: 'after',
       runValidators: true,
-    }).populate('parentCategory', 'name slug');
+    })
+      .populate('parentCategory', 'name slug')
+      .lean();
 
+    category.sections = normalizeSections(category.sections);
     invalidateCategoryCaches();
     res.json({ category });
   } catch (err) {

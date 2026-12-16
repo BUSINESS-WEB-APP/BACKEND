@@ -35,7 +35,7 @@ const siteSettingsSchema = new mongoose.Schema(
         default:
           'Started by two brothers with a simple goal — making clean, heavyweight streetwear for men and women that feels good every day and lets you wear your own style.',
       },
-      editorialImage: { type: String, default: '/redvein-our-story.jpg' },
+      editorialImage: { type: String, default: '/redvein-brothers-duo.jpg' },
       editorialCtaText: { type: String, default: 'READ OUR STORY' },
       editorialCtaLink: { type: String, default: '/about' },
     },

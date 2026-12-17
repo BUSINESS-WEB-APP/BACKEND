@@ -4,10 +4,18 @@ const Product = require('../models/Product');
 const Category = require('../models/Category');
 
 const getBaseUrl = (req) => {
-  if (process.env.CLIENT_URL) return process.env.CLIENT_URL.replace(/\/$/, '');
-  const host = req.get('x-forwarded-host') || req.get('host');
-  const proto = req.get('x-forwarded-proto') || req.protocol || 'http';
-  return `${proto}://${host}`;
+  const configured = (process.env.CLIENT_URL || '')
+    .split(',')
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .find(Boolean);
+  if (configured) return configured;
+
+  const host = req.get('x-forwarded-host') || req.get('host') || '';
+  if (host && !host.includes('onrender.com')) {
+    const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
+    return `${proto}://${host}`;
+  }
+  return 'https://eighty8-seven.vercel.app';
 };
 
 router.get('/robots.txt', (req, res) => {

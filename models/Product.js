@@ -43,7 +43,7 @@ const productSchema = new mongoose.Schema(
     tags: [{ type: String, trim: true }],
     fabricAndCare: { type: String, default: '100% Heavyweight Combed Cotton (240 GSM). Cold machine wash inside out.' },
     fitType: { type: String, default: 'Boxy / Streetwear Fit' },
-    sizeGuideType: { type: String, enum: ['tops', 'bottoms', 'hoodies'], default: 'tops' },
+    sizeGuideType: { type: String, enum: ['tops', 'bottoms', 'hoodies', 'accessories'], default: 'tops' },
     ratingAvg: { type: Number, default: 0 },
     ratingCount: { type: Number, default: 0 },
     soldCount: { type: Number, default: 0 },

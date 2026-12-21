@@ -29,13 +29,20 @@ exports.getProductReviews = async (req, res, next) => {
 
 exports.createReview = async (req, res, next) => {
   try {
-    const { productId, rating, title, comment } = req.body;
+    const { productId, rating, title, comment, images } = req.body;
     if (!productId || !rating || !comment) {
       return res.status(400).json({ message: 'Product, rating, and comment are required' });
     }
 
     const product = await Product.findById(productId);
     if (!product) return res.status(404).json({ message: 'Product not found' });
+
+    const safeImages = Array.isArray(images)
+      ? images
+          .map((u) => (typeof u === 'string' ? u.trim() : ''))
+          .filter((u) => /^\/uploads\/reviews\/[a-zA-Z0-9._-]+$/.test(u))
+          .slice(0, 4)
+      : [];
 
     const hasPurchased = await Order.exists({
       user: req.user._id,
@@ -50,6 +57,7 @@ exports.createReview = async (req, res, next) => {
       rating: Number(rating),
       title: title || '',
       comment,
+      images: safeImages,
       isVerifiedBuyer: Boolean(hasPurchased),
       isApproved: true,
     });

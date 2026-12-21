@@ -113,6 +113,85 @@ const siteSettingsSchema = new mongoose.Schema(
           '7-DAY SIZE EXCHANGE POLICY\n\nWe do not offer returns or refunds, but you can easily exchange your size within 7 days of delivery.\n\n1. Who Can Exchange: Items must be unused, unwashed, and have original tags and packaging intact.\n\n2. Damaged or Wrong Item: If you received a damaged or wrong product, message us within 48 hours of delivery with unboxing photos for a quick replacement.\n\n3. Items Not Eligible: Clearance items and used clothes cannot be exchanged.',
       },
     },
+    sizeGuides: {
+      tops: {
+        label: { type: String, default: 'Tops / Tees / Shirts' },
+        note: {
+          type: String,
+          default: 'Garment measurements in inches. Fits are intentionally boxy/oversized — take your true size.',
+        },
+        headers: {
+          type: [String],
+          default: ['Size', 'Chest (in)', 'Length (in)', 'Shoulder (in)'],
+        },
+        rows: {
+          type: [[String]],
+          default: [
+            ['S', '42"', '27.5"', '20.5"'],
+            ['M', '44"', '28.5"', '21.5"'],
+            ['L', '46"', '29.5"', '22.5"'],
+            ['XL', '48"', '30.5"', '23.5"'],
+            ['XXL', '50"', '31.5"', '24.5"'],
+          ],
+        },
+      },
+      hoodies: {
+        label: { type: String, default: 'Hoodies & Sweatshirts' },
+        note: {
+          type: String,
+          default: 'Garment measurements in inches. Heavyweight boxy fit — take your true size.',
+        },
+        headers: {
+          type: [String],
+          default: ['Size', 'Chest (in)', 'Length (in)', 'Sleeve (in)'],
+        },
+        rows: {
+          type: [[String]],
+          default: [
+            ['S', '45"', '26.5"', '23.0"'],
+            ['M', '47"', '27.5"', '23.5"'],
+            ['L', '49"', '28.5"', '24.0"'],
+            ['XL', '52"', '29.5"', '24.5"'],
+          ],
+        },
+      },
+      bottoms: {
+        label: { type: String, default: 'Bottom Wear / Cargos' },
+        note: {
+          type: String,
+          default: 'Garment measurements in inches. Relaxed wide-leg utility silhouette.',
+        },
+        headers: {
+          type: [String],
+          default: ['Size', 'Waist (in)', 'Inseam (in)', 'Leg Opening (in)'],
+        },
+        rows: {
+          type: [[String]],
+          default: [
+            ['28', '29"', '30.5"', '9.5"'],
+            ['30', '31"', '31.0"', '9.8"'],
+            ['32', '33"', '31.5"', '10.2"'],
+            ['34', '35"', '32.0"', '10.5"'],
+            ['36', '37"', '32.0"', '10.8"'],
+          ],
+        },
+      },
+      accessories: {
+        label: { type: String, default: 'Caps & Accessories' },
+        note: {
+          type: String,
+          default: 'One size fits most with adjustable back closure. Measurements in inches.',
+        },
+        headers: {
+          type: [String],
+          default: ['Size', 'Head Circumference (in)', 'Closure / Fit'],
+        },
+        rows: {
+          type: [[String]],
+          default: [['Free Size', '21.5" – 23.5"', 'Adjustable Strap']],
+        },
+      },
+    },
     chatbotConfig: {
       enabled: { type: Boolean, default: true },
       botName: { type: String, default: 'REDVEIN CONCIERGE' },

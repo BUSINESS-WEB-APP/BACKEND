@@ -6,6 +6,7 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const Product = require('../models/Product');
 const Enquiry = require('../models/Enquiry');
+const Review = require('../models/Review');
 const cache = require('../utils/cache');
 const { invalidateUserCache } = require('../middleware/auth');
 
@@ -103,6 +104,7 @@ const ALLOWED_SETTINGS_KEYS = [
   'contactInfo',
   'seoDefaults',
   'pages',
+  'sizeGuides',
   'chatbotConfig',
 ];
 
@@ -114,6 +116,7 @@ const NESTED_SETTINGS_KEYS = new Set([
   'contactInfo',
   'seoDefaults',
   'pages',
+  'sizeGuides',
   'chatbotConfig',
 ]);
 
@@ -201,6 +204,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
     const istNow = getISTParts(now);
 
     const dailySince = istStartToUTC(istNow.year, istNow.month, istNow.day - 13);
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
     const daysSinceMonday = (istNow.dow + 6) % 7;
     const weeklySince = istStartToUTC(istNow.year, istNow.month, istNow.day - daysSinceMonday - 49);
@@ -211,11 +215,16 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       salesAgg,
       totalOrders,
       pendingOrders,
+      exchangeRequestsCount,
       completedOrders,
       registeredCustomerUsers,
+      recentSignups,
+      recentReviews,
+      unapprovedReviewsCount,
       orderBuyerAgg,
       totalProducts,
       lowStockCount,
+      outOfStockCount,
       newEnquiriesCount,
       recentOrders,
       bestSellingProducts,
@@ -250,8 +259,21 @@ exports.getDashboardAnalytics = async (req, res, next) => {
           ],
         },
       }),
+      Order.countDocuments({
+        orderStatus: { $in: ['exchange_requested', 'return_requested'] },
+      }),
       Order.countDocuments({ orderStatus: { $in: ['delivered', 'exchanged'] } }),
       User.find({ role: 'customer' }).select('email createdAt').lean(),
+      User.find({ role: 'customer', createdAt: { $gte: sevenDaysAgo } })
+        .sort({ createdAt: -1 })
+        .select('name email createdAt')
+        .lean(),
+      Review.find({ createdAt: { $gte: sevenDaysAgo } })
+        .sort({ createdAt: -1 })
+        .select('userName rating product createdAt')
+        .populate('product', 'name')
+        .lean(),
+      Review.countDocuments({ isApproved: false }),
       Order.aggregate([
         { $match: { customerEmail: { $nin: [null, ''] } } },
         {
@@ -262,7 +284,8 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         },
       ]),
       Product.countDocuments(),
-      Product.countDocuments({ totalStock: { $lte: 15 } }),
+      Product.countDocuments({ totalStock: { $gt: 0, $lte: 15 } }),
+      Product.countDocuments({ totalStock: { $lte: 0 } }),
       Enquiry.countDocuments({ status: 'new' }),
       Order.find()
         .sort({ createdAt: -1 })
@@ -460,7 +483,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       });
     }
 
-    // Real DB-derived Admin Notifications
+    // Real DB-derived Admin Notifications across all sections
     const notifications = [];
     if (pendingOrders > 0) {
       notifications.push({
@@ -471,13 +494,38 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         type: 'order',
       });
     }
-    if (lowStockCount > 0) {
+    if (exchangeRequestsCount > 0) {
       notifications.push({
-        id: 'low-stock',
-        title: `${lowStockCount} Product(s) Running Low on Stock`,
-        detail: 'Restock variants to avoid missed sales.',
-        link: '/admin/inventory',
-        type: 'inventory',
+        id: 'exchange-requests',
+        title: `${exchangeRequestsCount} Exchange / Return Request(s)`,
+        detail: 'Review pending customer size exchange requests.',
+        link: '/admin/orders',
+        type: 'exchange',
+      });
+    }
+    if (recentSignups.length > 0) {
+      const latest = recentSignups[0];
+      notifications.push({
+        id: `new-customers-${latest._id}`,
+        title: `${recentSignups.length} New Customer Sign-Up${recentSignups.length === 1 ? '' : 's'}`,
+        detail: `Latest: ${latest.name || latest.email} (last 7 days).`,
+        link: '/admin/customers',
+        type: 'customer',
+      });
+    }
+    if (unapprovedReviewsCount > 0 || recentReviews.length > 0) {
+      const latestRev = recentReviews[0];
+      notifications.push({
+        id: `reviews-${latestRev?._id || unapprovedReviewsCount}`,
+        title:
+          unapprovedReviewsCount > 0
+            ? `${unapprovedReviewsCount} Review(s) Awaiting Approval`
+            : `${recentReviews.length} New Customer Review${recentReviews.length === 1 ? '' : 's'}`,
+        detail: latestRev
+          ? `Latest: ${latestRev.userName} (${latestRev.rating}★ on ${latestRev.product?.name || 'Product'}).`
+          : 'Moderate and reply to customer reviews.',
+        link: '/admin/reviews',
+        type: 'review',
       });
     }
     if (newEnquiriesCount > 0) {
@@ -487,6 +535,24 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         detail: 'Respond to customer messages in Enquiries.',
         link: '/admin/enquiries',
         type: 'enquiry',
+      });
+    }
+    if (outOfStockCount > 0) {
+      notifications.push({
+        id: 'out-of-stock',
+        title: `${outOfStockCount} Product(s) Out of Stock`,
+        detail: 'Restock sold-out products in Inventory.',
+        link: '/admin/inventory',
+        type: 'stock',
+      });
+    }
+    if (lowStockCount > 0) {
+      notifications.push({
+        id: 'low-stock',
+        title: `${lowStockCount} Product(s) Running Low on Stock`,
+        detail: 'Restock variants to avoid missed sales.',
+        link: '/admin/inventory',
+        type: 'inventory',
       });
     }
 
@@ -499,7 +565,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         completedOrders,
         totalCustomers,
         totalProducts,
-        lowStockCount,
+        lowStockCount: lowStockCount + outOfStockCount,
       },
       salesAnalytics: {
         daily: dailySeries,

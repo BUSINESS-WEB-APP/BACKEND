@@ -97,6 +97,7 @@ const ALLOWED_SETTINGS_KEYS = [
   'announcementEnabled',
   'announcementText',
   'marqueeItems',
+  'trustBadges',
   'homepageSections',
   'shippingConfig',
   'paymentConfig',
@@ -148,6 +149,28 @@ exports.updateSiteSettings = async (req, res, next) => {
             updateSet[`${field}.${subKey}`] = subVal;
           }
         }
+      } else if (field === 'trustBadges' && Array.isArray(req.body[field])) {
+        const allowedIcons = new Set([
+          'truck',
+          'shield',
+          'refresh',
+          'zap',
+          'award',
+          'headphones',
+          'package',
+          'sparkles',
+        ]);
+        updateSet.trustBadges = req.body[field]
+          .filter((item) => item && typeof item === 'object')
+          .map((item) => ({
+            icon: allowedIcons.has(String(item.icon || '').toLowerCase())
+              ? String(item.icon).toLowerCase()
+              : 'truck',
+            title: String(item.title || '').trim(),
+            desc: String(item.desc || '').trim(),
+          }))
+          .filter((item) => item.title || item.desc)
+          .slice(0, 6);
       } else {
         updateSet[field] = req.body[field];
       }

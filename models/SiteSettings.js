@@ -20,6 +20,37 @@ const siteSettingsSchema = new mongoose.Schema(
         'Dispatched Within 24 Hours',
       ],
     },
+    trustBadges: {
+      type: [
+        {
+          icon: { type: String, default: 'truck' },
+          title: { type: String, default: '' },
+          desc: { type: String, default: '' },
+        },
+      ],
+      default: [
+        {
+          icon: 'truck',
+          title: '24-Hour Dispatch',
+          desc: 'Free express shipping on orders ₹1,999+',
+        },
+        {
+          icon: 'shield',
+          title: 'Safe Online Payment',
+          desc: 'Pay using UPI, cards & netbanking via Razorpay',
+        },
+        {
+          icon: 'refresh',
+          title: '7-Day Size Exchange',
+          desc: 'Easy size exchange within 7 days of delivery',
+        },
+        {
+          icon: 'zap',
+          title: '240–420 GSM Cotton',
+          desc: 'Thick, soft cotton fabric made to last',
+        },
+      ],
+    },
     homepageSections: {
       showHero: { type: Boolean, default: true },
       showCategories: { type: Boolean, default: true },

@@ -32,6 +32,7 @@ const invalidateCategoryCaches = () => {
   cache.del('categories:public');
   cache.del('storefront:bootstrap');
   cache.invalidatePrefix('products:');
+  cache.invalidatePrefix('product:');
 };
 
 exports.getCategories = async (req, res, next) => {

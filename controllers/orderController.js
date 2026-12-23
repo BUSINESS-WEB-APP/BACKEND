@@ -244,7 +244,10 @@ exports.createRazorpayOrder = async (req, res, next) => {
   }
 };
 
+const inFlightRazorpayOrders = new Set();
+
 exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
+  let lockKey = '';
   try {
     if (!req.user?._id) {
       return res.status(401).json({ message: 'Please sign in or create an account to complete checkout' });
@@ -277,6 +280,32 @@ exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
       if (expectedSig !== razorpaySignature) {
         return res.status(400).json({ message: 'Payment signature verification failed' });
       }
+    }
+
+    // Idempotency: prevent duplicate orders from double-clicks or retries of the same payment/order
+    const dedupeConditions = [];
+    if (razorpayOrderId && String(razorpayOrderId).trim()) {
+      dedupeConditions.push({ razorpayOrderId: String(razorpayOrderId).trim() });
+    }
+    if (razorpayPaymentId && String(razorpayPaymentId).trim()) {
+      dedupeConditions.push({ razorpayPaymentId: String(razorpayPaymentId).trim() });
+    }
+
+    if (dedupeConditions.length > 0) {
+      const existingOrder = await Order.findOne({ $or: dedupeConditions });
+      if (existingOrder) {
+        return res.status(200).json({ order: existingOrder, duplicate: true });
+      }
+    }
+
+    lockKey = String(razorpayOrderId || razorpayPaymentId || '').trim();
+    if (lockKey) {
+      if (inFlightRazorpayOrders.has(lockKey)) {
+        return res.status(409).json({
+          message: 'Your order is already being processed. Please wait a moment.',
+        });
+      }
+      inFlightRazorpayOrders.add(lockKey);
     }
 
     const summary = await computeOrderSummary(items, couponCode);
@@ -318,6 +347,8 @@ exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
     res.status(201).json({ order });
   } catch (err) {
     next(err);
+  } finally {
+    if (lockKey) inFlightRazorpayOrders.delete(lockKey);
   }
 };
 

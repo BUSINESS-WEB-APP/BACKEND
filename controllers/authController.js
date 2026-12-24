@@ -169,12 +169,23 @@ exports.updateProfile = async (req, res, next) => {
   try {
     const { name, phone, currentPassword, newPassword } = req.body;
     const user = await User.findById(req.user._id).select('+password');
+    if (!user) {
+      return res.status(404).json({ message: 'Account not found' });
+    }
 
-    if (name) user.name = name;
-    if (phone !== undefined) user.phone = phone;
+    if (name !== undefined && String(name).trim()) user.name = String(name).trim();
+    if (phone !== undefined) user.phone = String(phone).trim();
 
-    if (newPassword) {
-      if (!currentPassword) {
+    let passwordChanged = false;
+    const hasCurrent = typeof currentPassword === 'string' && currentPassword.length > 0;
+    const hasNew = typeof newPassword === 'string' && newPassword.length > 0;
+
+    if (hasCurrent && !hasNew) {
+      return res.status(400).json({ message: 'Please enter a new password' });
+    }
+
+    if (hasNew) {
+      if (!hasCurrent) {
         return res.status(400).json({ message: 'Current password is required to set a new password' });
       }
       const match = await user.comparePassword(currentPassword);
@@ -185,12 +196,19 @@ exports.updateProfile = async (req, res, next) => {
         return res.status(400).json({ message: 'New password must be at least 6 characters' });
       }
       user.password = newPassword;
+      passwordChanged = true;
     }
 
     await user.save();
     invalidateUserCache(user._id);
     const clean = await User.findById(user._id).populate('wishlist').lean();
-    res.json({ message: 'Profile updated successfully', user: clean });
+    res.json({
+      message: passwordChanged
+        ? 'Profile and password updated successfully'
+        : 'Profile updated successfully',
+      passwordChanged,
+      user: clean,
+    });
   } catch (err) {
     next(err);
   }

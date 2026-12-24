@@ -137,7 +137,24 @@ async function computeOrderSummary(items, couponCode) {
   };
 }
 
-async function deductStockAndFinalize(resolvedItems, couponCode, userId, orderNumber) {
+function normalizeAddressPart(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function isSameShippingAddress(a, b) {
+  return (
+    normalizeAddressPart(a.line1) === normalizeAddressPart(b.line1) &&
+    normalizeAddressPart(a.line2) === normalizeAddressPart(b.line2) &&
+    normalizeAddressPart(a.city) === normalizeAddressPart(b.city) &&
+    normalizeAddressPart(a.state) === normalizeAddressPart(b.state) &&
+    normalizeAddressPart(a.pincode) === normalizeAddressPart(b.pincode)
+  );
+}
+
+async function deductStockAndFinalize(resolvedItems, couponCode, userId, orderNumber, shippingAddress) {
   for (const item of resolvedItems) {
     const prod = await Product.findById(item.product);
     if (prod) {
@@ -157,22 +174,46 @@ async function deductStockAndFinalize(resolvedItems, couponCode, userId, orderNu
   }
 
   if (userId) {
-    await User.findByIdAndUpdate(userId, {
-      $set: { cart: [] },
-      $push: {
-        notifications: {
-          $each: [
-            {
-              title: `Order Confirmed (${orderNumber})`,
-              message: `Your REDVEIN order ${orderNumber} has been placed and is being processed.`,
-              type: 'order',
-              link: `/track-order?orderNumber=${orderNumber}`,
-            },
-          ],
-          $position: 0,
-        },
-      },
-    });
+    const user = await User.findById(userId);
+    if (user) {
+      user.cart = [];
+      user.notifications.unshift({
+        title: `Order Confirmed (${orderNumber})`,
+        message: `Your REDVEIN order ${orderNumber} has been placed and is being processed.`,
+        type: 'order',
+        link: `/track-order?orderNumber=${orderNumber}`,
+      });
+
+      const hasRequiredAddress =
+        shippingAddress &&
+        String(shippingAddress.line1 || '').trim() &&
+        String(shippingAddress.city || '').trim() &&
+        String(shippingAddress.state || '').trim() &&
+        String(shippingAddress.pincode || '').trim();
+
+      if (hasRequiredAddress) {
+        const alreadySaved = (user.addresses || []).some((addr) =>
+          isSameShippingAddress(addr, shippingAddress)
+        );
+        if (!alreadySaved) {
+          const isFirst = !user.addresses || user.addresses.length === 0;
+          user.addresses.push({
+            label: isFirst ? 'Home' : 'Saved',
+            fullName: String(shippingAddress.fullName || user.name || '').trim() || 'Customer',
+            phone: String(shippingAddress.phone || user.phone || '').trim(),
+            line1: String(shippingAddress.line1).trim(),
+            line2: String(shippingAddress.line2 || '').trim(),
+            city: String(shippingAddress.city).trim(),
+            state: String(shippingAddress.state).trim(),
+            pincode: String(shippingAddress.pincode).trim(),
+            country: String(shippingAddress.country || 'India').trim(),
+            isDefault: isFirst,
+          });
+        }
+      }
+
+      await user.save();
+    }
     invalidateUserCache(userId);
   }
   cache.invalidatePrefix('products:');
@@ -343,7 +384,13 @@ exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
       },
     });
 
-    await deductStockAndFinalize(summary.resolvedItems, summary.appliedCoupon, req.user?._id, orderNumber);
+    await deductStockAndFinalize(
+      summary.resolvedItems,
+      summary.appliedCoupon,
+      req.user?._id,
+      orderNumber,
+      shippingAddress
+    );
     res.status(201).json({ order });
   } catch (err) {
     next(err);

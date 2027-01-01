@@ -18,207 +18,251 @@ const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const SHEETS_SCOPE = 'https://www.googleapis.com/auth/spreadsheets';
 
+function hexRgb(hex) {
+  const clean = String(hex || '#0E0E0E').replace('#', '');
+  const num = parseInt(clean, 16);
+  return {
+    red: ((num >> 16) & 255) / 255,
+    green: ((num >> 8) & 255) / 255,
+    blue: (num & 255) / 255,
+  };
+}
+
+const WHITE_RGB = hexRgb('#FFFFFF');
+const DARK_TEXT_RGB = hexRgb('#0E0E0E');
+const MUTED_TEXT_RGB = hexRgb('#52525B');
+const BORDER_GRAY_RGB = hexRgb('#E4E4E7');
+
 const TAB_CONFIGS = {
   products: {
     preferredTitle: 'PRODUCTS',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Product ID',
-      'Product Name',
-      'Description',
-      'Category',
-      'Price',
-      'Sale Price',
-      'Stock',
-      'Product Status',
-      'Product Images',
-      'Created Date',
-      'Updated Date',
+    theme: { tab: '#8B0E18', headerBg: '#8B0E18', zebraBg: '#FEF7F8' },
+    columns: [
+      { header: 'Product ID', width: 195, type: 'id' },
+      { header: 'Product Name', width: 185, type: 'text' },
+      { header: 'Description', width: 310, type: 'long' },
+      { header: 'Category', width: 135, type: 'center_text' },
+      { header: 'Price', width: 95, type: 'currency' },
+      { header: 'Sale Price', width: 100, type: 'currency' },
+      { header: 'Stock', width: 80, type: 'number' },
+      { header: 'Product Status', width: 125, type: 'status' },
+      { header: 'Product Images', width: 220, type: 'url' },
+      { header: 'Created Date', width: 165, type: 'date' },
+      { header: 'Updated Date', width: 165, type: 'date' },
     ],
   },
   orders: {
     preferredTitle: 'ORDERS',
     idColIndex: 0,
     preserveMissingRows: true,
-    headers: [
-      'Order ID',
-      'Customer Details',
-      'Products Ordered',
-      'Quantity',
-      'Subtotal',
-      'Discount',
-      'Shipping Charges',
-      'Total Amount',
-      'Payment Method',
-      'Payment Status',
-      'Order Status',
-      'Courier Partner',
-      'Tracking ID',
-      'Tracking URL',
-      'Order Date',
+    theme: { tab: '#0E0E0E', headerBg: '#141418', zebraBg: '#F8FAFC' },
+    columns: [
+      { header: 'Order ID', width: 150, type: 'id' },
+      { header: 'Customer Details', width: 310, type: 'long' },
+      { header: 'Products Ordered', width: 320, type: 'long' },
+      { header: 'Quantity', width: 85, type: 'number' },
+      { header: 'Subtotal', width: 100, type: 'currency' },
+      { header: 'Discount', width: 95, type: 'currency' },
+      { header: 'Shipping Charges', width: 130, type: 'currency' },
+      { header: 'Total Amount', width: 115, type: 'currency' },
+      { header: 'Payment Method', width: 135, type: 'status' },
+      { header: 'Payment Status', width: 130, type: 'status' },
+      { header: 'Order Status', width: 165, type: 'status' },
+      { header: 'Courier Partner', width: 145, type: 'center_text' },
+      { header: 'Tracking ID', width: 150, type: 'id' },
+      { header: 'Tracking URL', width: 200, type: 'url' },
+      { header: 'Order Date', width: 165, type: 'date' },
     ],
   },
   customers: {
     preferredTitle: 'CUSTOMERS',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Customer ID',
-      'Customer Name',
-      'Email',
-      'Phone Number',
-      'Address',
-      'Total Orders',
-      'Total Spending',
-      'Registration Date',
+    theme: { tab: '#1D4ED8', headerBg: '#1E3A8A', zebraBg: '#F3F7FF' },
+    columns: [
+      { header: 'Customer ID', width: 195, type: 'id' },
+      { header: 'Customer Name', width: 185, type: 'text' },
+      { header: 'Email', width: 230, type: 'text' },
+      { header: 'Phone Number', width: 140, type: 'center_text' },
+      { header: 'Address', width: 300, type: 'long' },
+      { header: 'Total Orders', width: 110, type: 'number' },
+      { header: 'Total Spending', width: 125, type: 'currency' },
+      { header: 'Registration Date', width: 165, type: 'date' },
     ],
   },
   categories: {
     preferredTitle: 'CATEGORIES',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Category ID',
-      'Category Name',
-      'Category Description',
-      'Category Image',
-      'Display Status',
-      'Created Date',
+    theme: { tab: '#7C3AED', headerBg: '#5B21B6', zebraBg: '#F8F5FF' },
+    columns: [
+      { header: 'Category ID', width: 195, type: 'id' },
+      { header: 'Category Name', width: 165, type: 'text' },
+      { header: 'Category Description', width: 300, type: 'long' },
+      { header: 'Category Image', width: 220, type: 'url' },
+      { header: 'Display Status', width: 135, type: 'status' },
+      { header: 'Created Date', width: 165, type: 'date' },
     ],
   },
   inventory: {
     preferredTitle: 'INVENTORY',
     idColIndex: 2, // Unique SKU per variant row
     preserveMissingRows: false,
-    headers: [
-      'Product ID',
-      'Product Name',
-      'SKU',
-      'Available Stock',
-      'Reserved Stock',
-      'Stock Status',
-      'Last Updated',
+    theme: { tab: '#D97706', headerBg: '#92400E', zebraBg: '#FFFBEB' },
+    columns: [
+      { header: 'Product ID', width: 195, type: 'id' },
+      { header: 'Product Name', width: 230, type: 'text' },
+      { header: 'SKU', width: 135, type: 'id' },
+      { header: 'Available Stock', width: 125, type: 'number' },
+      { header: 'Reserved Stock', width: 125, type: 'number' },
+      { header: 'Stock Status', width: 135, type: 'status' },
+      { header: 'Last Updated', width: 165, type: 'date' },
     ],
   },
   coupons: {
     preferredTitle: 'Coupons',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Coupon ID',
-      'Code',
-      'Description',
-      'Discount Type',
-      'Discount Value',
-      'Min Order Amount',
-      'Max Discount',
-      'Usage Limit',
-      'Used Count',
-      'Expires At',
-      'Active',
-      'Updated Date',
+    theme: { tab: '#059669', headerBg: '#065F46', zebraBg: '#F0FDF4' },
+    columns: [
+      { header: 'Coupon ID', width: 195, type: 'id' },
+      { header: 'Code', width: 125, type: 'center_text' },
+      { header: 'Description', width: 240, type: 'long' },
+      { header: 'Discount Type', width: 125, type: 'center_text' },
+      { header: 'Discount Value', width: 120, type: 'number' },
+      { header: 'Min Order Amount', width: 135, type: 'currency' },
+      { header: 'Max Discount', width: 120, type: 'currency' },
+      { header: 'Usage Limit', width: 110, type: 'center_text' },
+      { header: 'Used Count', width: 105, type: 'number' },
+      { header: 'Expires At', width: 165, type: 'date' },
+      { header: 'Active', width: 95, type: 'status' },
+      { header: 'Updated Date', width: 165, type: 'date' },
     ],
   },
   offers: {
     preferredTitle: 'Offers',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Offer ID',
-      'Title',
-      'Subtitle',
-      'Badge',
-      'Discount Label',
-      'Coupon Code',
-      'Categories',
-      'Start Date',
-      'End Date',
-      'Active',
-      'Updated Date',
+    theme: { tab: '#E11D48', headerBg: '#9F1239', zebraBg: '#FFF1F2' },
+    columns: [
+      { header: 'Offer ID', width: 195, type: 'id' },
+      { header: 'Title', width: 200, type: 'text' },
+      { header: 'Subtitle', width: 260, type: 'long' },
+      { header: 'Badge', width: 130, type: 'center_text' },
+      { header: 'Discount Label', width: 130, type: 'center_text' },
+      { header: 'Coupon Code', width: 125, type: 'center_text' },
+      { header: 'Categories', width: 180, type: 'text' },
+      { header: 'Start Date', width: 165, type: 'date' },
+      { header: 'End Date', width: 165, type: 'date' },
+      { header: 'Active', width: 95, type: 'status' },
+      { header: 'Updated Date', width: 165, type: 'date' },
     ],
   },
   banners: {
     preferredTitle: 'Banners',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Banner ID',
-      'Title',
-      'Subtitle',
-      'Badge Text',
-      'Placement',
-      'CTA Text',
-      'CTA Link',
-      'Desktop Image',
-      'Display Order',
-      'Active',
-      'Updated Date',
+    theme: { tab: '#4F46E5', headerBg: '#3730A3', zebraBg: '#EEF2FF' },
+    columns: [
+      { header: 'Banner ID', width: 195, type: 'id' },
+      { header: 'Title', width: 200, type: 'text' },
+      { header: 'Subtitle', width: 260, type: 'long' },
+      { header: 'Badge Text', width: 130, type: 'center_text' },
+      { header: 'Placement', width: 125, type: 'center_text' },
+      { header: 'CTA Text', width: 130, type: 'center_text' },
+      { header: 'CTA Link', width: 160, type: 'url' },
+      { header: 'Desktop Image', width: 220, type: 'url' },
+      { header: 'Display Order', width: 115, type: 'number' },
+      { header: 'Active', width: 95, type: 'status' },
+      { header: 'Updated Date', width: 165, type: 'date' },
     ],
   },
   homepage: {
     preferredTitle: 'Homepage CMS',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: ['Section Key', 'Setting Name', 'Value', 'Updated Date'],
+    theme: { tab: '#475569', headerBg: '#334155', zebraBg: '#F8FAFC' },
+    columns: [
+      { header: 'Section Key', width: 170, type: 'id' },
+      { header: 'Setting Name', width: 230, type: 'text' },
+      { header: 'Value', width: 340, type: 'long' },
+      { header: 'Updated Date', width: 165, type: 'date' },
+    ],
   },
   reviews: {
     preferredTitle: 'Reviews',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Review ID',
-      'Product Name',
-      'Customer Name',
-      'Rating',
-      'Title',
-      'Comment',
-      'Verified Buyer',
-      'Approved',
-      'Admin Reply',
-      'Created Date',
+    theme: { tab: '#EA580C', headerBg: '#9A3412', zebraBg: '#FFF7ED' },
+    columns: [
+      { header: 'Review ID', width: 195, type: 'id' },
+      { header: 'Product Name', width: 190, type: 'text' },
+      { header: 'Customer Name', width: 160, type: 'text' },
+      { header: 'Rating', width: 85, type: 'number' },
+      { header: 'Title', width: 180, type: 'text' },
+      { header: 'Comment', width: 300, type: 'long' },
+      { header: 'Verified Buyer', width: 115, type: 'status' },
+      { header: 'Approved', width: 110, type: 'status' },
+      { header: 'Admin Reply', width: 250, type: 'long' },
+      { header: 'Created Date', width: 165, type: 'date' },
     ],
   },
   enquiries: {
     preferredTitle: 'Enquiries',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Enquiry ID',
-      'Customer Name',
-      'Email',
-      'Phone',
-      'Subject',
-      'Message',
-      'Source',
-      'Status',
-      'Admin Notes',
-      'Created Date',
+    theme: { tab: '#0D9488', headerBg: '#115E59', zebraBg: '#F0FDFA' },
+    columns: [
+      { header: 'Enquiry ID', width: 195, type: 'id' },
+      { header: 'Customer Name', width: 165, type: 'text' },
+      { header: 'Email', width: 220, type: 'text' },
+      { header: 'Phone', width: 135, type: 'center_text' },
+      { header: 'Subject', width: 200, type: 'text' },
+      { header: 'Message', width: 310, type: 'long' },
+      { header: 'Source', width: 120, type: 'center_text' },
+      { header: 'Status', width: 120, type: 'status' },
+      { header: 'Admin Notes', width: 240, type: 'long' },
+      { header: 'Created Date', width: 165, type: 'date' },
     ],
   },
   chatbot: {
     preferredTitle: 'Chatbot',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: ['Record ID', 'Type', 'Key / Question', 'Value / Answer', 'Keywords / Details', 'Active / Updated'],
+    theme: { tab: '#7C3AED', headerBg: '#4C1D95', zebraBg: '#F5F3FF' },
+    columns: [
+      { header: 'Record ID', width: 185, type: 'id' },
+      { header: 'Type', width: 120, type: 'center_text' },
+      { header: 'Key / Question', width: 240, type: 'long' },
+      { header: 'Value / Answer', width: 320, type: 'long' },
+      { header: 'Keywords / Details', width: 210, type: 'long' },
+      { header: 'Active / Updated', width: 165, type: 'status' },
+    ],
   },
   escalations: {
     preferredTitle: 'Chatbot Escalations',
     idColIndex: 0,
     preserveMissingRows: false,
-    headers: [
-      'Escalation ID',
-      'Customer Name',
-      'Email',
-      'Phone',
-      'Subject',
-      'Message',
-      'Status',
-      'Admin Notes',
-      'Created Date',
+    theme: { tab: '#DC2626', headerBg: '#991B1B', zebraBg: '#FEF2F2' },
+    columns: [
+      { header: 'Escalation ID', width: 195, type: 'id' },
+      { header: 'Customer Name', width: 165, type: 'text' },
+      { header: 'Email', width: 220, type: 'text' },
+      { header: 'Phone', width: 135, type: 'center_text' },
+      { header: 'Subject', width: 200, type: 'text' },
+      { header: 'Message', width: 310, type: 'long' },
+      { header: 'Status', width: 120, type: 'status' },
+      { header: 'Admin Notes', width: 240, type: 'long' },
+      { header: 'Created Date', width: 165, type: 'date' },
     ],
   },
 };
+
+for (const cfg of Object.values(TAB_CONFIGS)) {
+  cfg.headers = cfg.columns.map((c) => c.header);
+}
 
 const ALL_SCOPES = Object.keys(TAB_CONFIGS);
 
@@ -532,6 +576,16 @@ async function reconcileTab(creds, tabInfo, config, desiredRows) {
     });
   }
 
+  if (tabInfo.sheetId !== null && tabInfo.sheetId !== undefined) {
+    const finalRead = await sheetsApiRequest(
+      creds,
+      'GET',
+      `/values/${encodeURIComponent(`${escaped}!A1:${endCol}`)}`
+    );
+    const finalSheetValues = Array.isArray(finalRead?.values) ? finalRead.values : [headers];
+    await applyTabFormatting(creds, tabInfo, config, finalSheetValues);
+  }
+
   return {
     tabTitle: title,
     totalRows: desiredRows.length,
@@ -539,6 +593,250 @@ async function reconcileTab(creds, tabInfo, config, desiredRows) {
     appended: appendRows.length,
     deleted: rowsToDelete.length,
   };
+}
+
+function getStatusBadgeColors(rawValue) {
+  const val = String(rawValue || '').trim().toLowerCase();
+  if (!val) return null;
+  if (
+    ['active', 'paid', 'delivered', 'exchanged', 'available', 'in stock', 'yes', 'approved', 'resolved', 'shown'].includes(val)
+  ) {
+    return { bg: '#DCFCE7', text: '#166534' };
+  }
+  if (
+    ['low stock', 'exchange requested', 'packed', 'placed', 'coming soon', 'in progress', 'pending'].includes(val)
+  ) {
+    return { bg: '#FEF3C7', text: '#92400E' };
+  }
+  if (
+    ['confirmed', 'shipped', 'out for delivery', 'new', 'razorpay'].includes(val)
+  ) {
+    return { bg: '#DBEAFE', text: '#1E40AF' };
+  }
+  if (
+    ['inactive', 'cancelled', 'failed', 'refunded', 'out of stock', 'hidden', 'no'].includes(val)
+  ) {
+    return { bg: '#FEE2E2', text: '#991B1B' };
+  }
+  return null;
+}
+
+async function applyTabFormatting(creds, tabInfo, config, sheetValues) {
+  const sheetId = tabInfo.sheetId;
+  const columns = config.columns || [];
+  const colCount = columns.length;
+  const totalRows = Math.max(2, sheetValues.length);
+  const theme = config.theme || { tab: '#0E0E0E', headerBg: '#0E0E0E', zebraBg: '#FAFAFA' };
+
+  const requests = [
+    // Freeze Row 1 & color the sheet tab
+    {
+      updateSheetProperties: {
+        properties: {
+          sheetId,
+          gridProperties: { frozenRowCount: 1 },
+          tabColorStyle: { rgbColor: hexRgb(theme.tab) },
+        },
+        fields: 'gridProperties.frozenRowCount,tabColorStyle',
+      },
+    },
+    // Comfortable header row height (42px) and data row height (34px)
+    {
+      updateDimensionProperties: {
+        range: { sheetId, dimension: 'ROWS', startIndex: 0, endIndex: 1 },
+        properties: { pixelSize: 42 },
+        fields: 'pixelSize',
+      },
+    },
+    {
+      updateDimensionProperties: {
+        range: { sheetId, dimension: 'ROWS', startIndex: 1, endIndex: totalRows },
+        properties: { pixelSize: 34 },
+        fields: 'pixelSize',
+      },
+    },
+  ];
+
+  // Column widths & data-cell formatting (numberFormat, alignment, font, padding)
+  columns.forEach((col, colIdx) => {
+    requests.push({
+      updateDimensionProperties: {
+        range: { sheetId, dimension: 'COLUMNS', startIndex: colIdx, endIndex: colIdx + 1 },
+        properties: { pixelSize: col.width || 150 },
+        fields: 'pixelSize',
+      },
+    });
+
+    const isCurrency = col.type === 'currency';
+    const isNumber = col.type === 'number';
+    const isStatus = col.type === 'status';
+    const isDate = col.type === 'date';
+    const isId = col.type === 'id';
+    const isLong = col.type === 'long';
+    const isCenter = isNumber || isStatus || isDate || col.type === 'center_text';
+
+    const colFormat = {
+      horizontalAlignment: isCurrency ? 'RIGHT' : isCenter ? 'CENTER' : 'LEFT',
+      verticalAlignment: 'MIDDLE',
+      wrapStrategy: isLong ? 'WRAP' : 'CLIP',
+      padding: { top: 4, bottom: 4, left: 8, right: 8 },
+      textFormat: {
+        fontFamily: isId ? 'Roboto Mono' : 'Arial',
+        fontSize: isId || isDate || col.type === 'url' ? 9 : 10,
+        bold: isCurrency || isStatus,
+        foregroundColor: isId || isDate ? MUTED_TEXT_RGB : DARK_TEXT_RGB,
+      },
+    };
+
+    if (isCurrency) {
+      colFormat.numberFormat = { type: 'CURRENCY', pattern: '"₹"#,##0' };
+    } else if (isNumber) {
+      colFormat.numberFormat = { type: 'NUMBER', pattern: '#,##0' };
+    }
+
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 1,
+          endRowIndex: totalRows,
+          startColumnIndex: colIdx,
+          endColumnIndex: colIdx + 1,
+        },
+        cell: { userEnteredFormat: colFormat },
+        fields:
+          'userEnteredFormat(numberFormat,horizontalAlignment,verticalAlignment,wrapStrategy,padding,textFormat)',
+      },
+    });
+
+    // Header cell styling
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: 0,
+          endRowIndex: 1,
+          startColumnIndex: colIdx,
+          endColumnIndex: colIdx + 1,
+        },
+        cell: {
+          userEnteredFormat: {
+            backgroundColor: hexRgb(theme.headerBg),
+            horizontalAlignment: isCenter || isCurrency ? 'CENTER' : 'LEFT',
+            verticalAlignment: 'MIDDLE',
+            wrapStrategy: 'WRAP',
+            padding: { top: 6, bottom: 6, left: 8, right: 8 },
+            textFormat: {
+              fontFamily: 'Arial',
+              fontSize: 10,
+              bold: true,
+              foregroundColor: WHITE_RGB,
+            },
+          },
+        },
+        fields:
+          'userEnteredFormat(backgroundColor,horizontalAlignment,verticalAlignment,wrapStrategy,padding,textFormat)',
+      },
+    });
+  });
+
+  // Alternating zebra row backgrounds (base white across all rows, then soft tint on alternating rows)
+  const zebraColor = hexRgb(theme.zebraBg);
+  requests.push({
+    repeatCell: {
+      range: {
+        sheetId,
+        startRowIndex: 1,
+        endRowIndex: totalRows,
+        startColumnIndex: 0,
+        endColumnIndex: colCount,
+      },
+      cell: { userEnteredFormat: { backgroundColor: WHITE_RGB } },
+      fields: 'userEnteredFormat.backgroundColor',
+    },
+  });
+  for (let r = 2; r < totalRows; r += 2) {
+    requests.push({
+      repeatCell: {
+        range: {
+          sheetId,
+          startRowIndex: r,
+          endRowIndex: r + 1,
+          startColumnIndex: 0,
+          endColumnIndex: colCount,
+        },
+        cell: { userEnteredFormat: { backgroundColor: zebraColor } },
+        fields: 'userEnteredFormat.backgroundColor',
+      },
+    });
+  }
+
+  // Semantic pill colors on Status cells
+  for (let r = 1; r < sheetValues.length; r++) {
+    const row = sheetValues[r] || [];
+    columns.forEach((col, c) => {
+      if (col.type !== 'status') return;
+      const badge = getStatusBadgeColors(row[c]);
+      if (!badge) return;
+      requests.push({
+        repeatCell: {
+          range: {
+            sheetId,
+            startRowIndex: r,
+            endRowIndex: r + 1,
+            startColumnIndex: c,
+            endColumnIndex: c + 1,
+          },
+          cell: {
+            userEnteredFormat: {
+              backgroundColor: hexRgb(badge.bg),
+              textFormat: {
+                foregroundColor: hexRgb(badge.text),
+                bold: true,
+                fontSize: 9,
+              },
+            },
+          },
+          fields: 'userEnteredFormat(backgroundColor,textFormat.foregroundColor,textFormat.bold,textFormat.fontSize)',
+        },
+      });
+    });
+  }
+
+  // Crisp grid borders across the populated table + accent underline under Header row
+  const thinBorder = { style: 'SOLID', width: 1, color: BORDER_GRAY_RGB };
+  const thickDark = { style: 'SOLID_MEDIUM', width: 2, color: hexRgb(theme.tab) };
+  requests.push({
+    updateBorders: {
+      range: {
+        sheetId,
+        startRowIndex: 0,
+        endRowIndex: totalRows,
+        startColumnIndex: 0,
+        endColumnIndex: colCount,
+      },
+      top: thinBorder,
+      bottom: thinBorder,
+      left: thinBorder,
+      right: thinBorder,
+      innerHorizontal: thinBorder,
+      innerVertical: thinBorder,
+    },
+  });
+  requests.push({
+    updateBorders: {
+      range: {
+        sheetId,
+        startRowIndex: 0,
+        endRowIndex: 1,
+        startColumnIndex: 0,
+        endColumnIndex: colCount,
+      },
+      bottom: thickDark,
+    },
+  });
+
+  await sheetsApiRequest(creds, 'POST', ':batchUpdate', { requests });
 }
 
 // Data row builders directly from MongoDB primary source of truth

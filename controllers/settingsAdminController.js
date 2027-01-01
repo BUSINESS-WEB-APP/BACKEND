@@ -248,7 +248,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       totalProducts,
       lowStockCount,
       outOfStockCount,
-      newEnquiriesCount,
+      newEnquiries,
       recentOrders,
       bestSellingProducts,
       lowStockProducts,
@@ -295,9 +295,10 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         .sort({ createdAt: -1 })
         .select('name email createdAt')
         .lean(),
-      Review.find({ createdAt: { $gte: sevenDaysAgo } })
+      Review.find({ $or: [{ isApproved: false }, { createdAt: { $gte: sevenDaysAgo } }] })
         .sort({ createdAt: -1 })
-        .select('userName rating product createdAt')
+        .limit(8)
+        .select('userName rating product title comment isApproved adminReply createdAt')
         .populate('product', 'name')
         .lean(),
       Review.countDocuments({ isApproved: false }),
@@ -313,7 +314,11 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       Product.countDocuments(),
       Product.countDocuments({ totalStock: { $gt: 0, $lte: 15 } }),
       Product.countDocuments({ totalStock: { $lte: 0 } }),
-      Enquiry.countDocuments({ status: 'new' }),
+      Enquiry.find({ status: 'new' })
+        .sort({ createdAt: -1 })
+        .limit(8)
+        .select('name subject message source createdAt')
+        .lean(),
       Order.find()
         .sort({ createdAt: -1 })
         .limit(8)
@@ -520,15 +525,54 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         id: `exchange-${exOrd._id}-${ts}`,
         title: `${reqType} Request: ${exOrd.orderNumber}`,
         detail: `${exOrd.customerName} — ${reason}`,
-        link: `/admin/orders?status=${encodeURIComponent(exOrd.orderStatus)}&order=${encodeURIComponent(exOrd.orderNumber)}`,
+        link: `/admin/exchanges?order=${encodeURIComponent(exOrd.orderNumber)}`,
         type: 'exchange',
       });
     }
-    if (pendingOrders > 0) {
+    for (const enq of newEnquiries.slice(0, 6)) {
+      const sourceLabel = enq.source === 'chatbot' ? 'Chatbot' : 'Contact';
+      const snippet = String(enq.message || '').trim().slice(0, 70);
       notifications.push({
-        id: 'pending-orders',
+        id: `enquiry-${enq._id}`,
+        title: `Enquiry: ${enq.subject || 'Customer Message'}`,
+        detail: `${enq.name} (${sourceLabel})${snippet ? ` — ${snippet}` : ''}`,
+        link: '/admin/enquiries',
+        type: 'enquiry',
+      });
+    }
+    const actionableReviews = recentReviews.filter(
+      (rev) => !rev.isApproved || !String(rev.adminReply || '').trim()
+    );
+    if (actionableReviews.length > 0) {
+      for (const rev of actionableReviews.slice(0, 5)) {
+        const snippet = String(rev.title || rev.comment || '').trim().slice(0, 65);
+        notifications.push({
+          id: `review-${rev._id}`,
+          title: `${!rev.isApproved ? 'Approve Review' : 'New Review'}: ${rev.product?.name || 'Product'} (${rev.rating}★)`,
+          detail: `${rev.userName}${snippet ? ` — ${snippet}` : ''}`,
+          link: '/admin/reviews',
+          type: 'review',
+        });
+      }
+    } else if (unapprovedReviewsCount > 0) {
+      notifications.push({
+        id: `reviews-unapproved-${unapprovedReviewsCount}`,
+        title: `${unapprovedReviewsCount} Review(s) Awaiting Approval`,
+        detail: 'Moderate and reply to customer reviews.',
+        link: '/admin/reviews',
+        type: 'review',
+      });
+    }
+    if (pendingOrders > 0) {
+      const latestPendingOrd = recentOrders.find((o) =>
+        ['placed', 'confirmed', 'packed', 'shipped', 'out_for_delivery'].includes(o.orderStatus)
+      );
+      notifications.push({
+        id: `pending-orders-${latestPendingOrd?._id || pendingOrders}`,
         title: `${pendingOrders} Active Order(s) Pending Fulfillment`,
-        detail: 'Review and update shipment status or tracking details.',
+        detail: latestPendingOrd
+          ? `Latest: ${latestPendingOrd.orderNumber} (${latestPendingOrd.customerName}).`
+          : 'Review and update shipment status or tracking details.',
         link: '/admin/orders',
         type: 'order',
       });
@@ -543,33 +587,9 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         type: 'customer',
       });
     }
-    if (unapprovedReviewsCount > 0 || recentReviews.length > 0) {
-      const latestRev = recentReviews[0];
-      notifications.push({
-        id: `reviews-${latestRev?._id || unapprovedReviewsCount}`,
-        title:
-          unapprovedReviewsCount > 0
-            ? `${unapprovedReviewsCount} Review(s) Awaiting Approval`
-            : `${recentReviews.length} New Customer Review${recentReviews.length === 1 ? '' : 's'}`,
-        detail: latestRev
-          ? `Latest: ${latestRev.userName} (${latestRev.rating}★ on ${latestRev.product?.name || 'Product'}).`
-          : 'Moderate and reply to customer reviews.',
-        link: '/admin/reviews',
-        type: 'review',
-      });
-    }
-    if (newEnquiriesCount > 0) {
-      notifications.push({
-        id: 'new-enquiries',
-        title: `${newEnquiriesCount} Unread Contact Enquir${newEnquiriesCount === 1 ? 'y' : 'ies'}`,
-        detail: 'Respond to customer messages in Enquiries.',
-        link: '/admin/enquiries',
-        type: 'enquiry',
-      });
-    }
     if (outOfStockCount > 0) {
       notifications.push({
-        id: 'out-of-stock',
+        id: `out-of-stock-${outOfStockCount}`,
         title: `${outOfStockCount} Product(s) Out of Stock`,
         detail: 'Restock sold-out products in Inventory.',
         link: '/admin/inventory',
@@ -578,7 +598,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
     }
     if (lowStockCount > 0) {
       notifications.push({
-        id: 'low-stock',
+        id: `low-stock-${lowStockCount}`,
         title: `${lowStockCount} Product(s) Running Low on Stock`,
         detail: 'Restock variants to avoid missed sales.',
         link: '/admin/inventory',
@@ -698,16 +718,26 @@ exports.getCustomersAdmin = async (req, res, next) => {
         .lean(),
     ]);
 
+    const formatAddress = (addr) => {
+      if (!addr) return '';
+      const street = [addr.line1, addr.line2].filter(Boolean).join(', ');
+      const region = [addr.city, addr.state].filter(Boolean).join(', ');
+      const pin = addr.pincode ? ` - ${addr.pincode}` : '';
+      return `${street}${street && region ? ', ' : ''}${region}${pin}`.trim();
+    };
+
     const statsByUserId = new Map();
     const statsByEmail = new Map();
 
     for (const ord of allOrders) {
       const amount = Number(ord.totalAmount) || 0;
+      const ordAddr = ord.shippingAddress?.line1 ? ord.shippingAddress : null;
       if (ord.user) {
         const uid = String(ord.user);
-        const prev = statsByUserId.get(uid) || { orderCount: 0, totalSpent: 0 };
+        const prev = statsByUserId.get(uid) || { orderCount: 0, totalSpent: 0, shippingAddress: null };
         prev.orderCount += 1;
         prev.totalSpent += amount;
+        if (!prev.shippingAddress && ordAddr) prev.shippingAddress = ordAddr;
         statsByUserId.set(uid, prev);
       }
 
@@ -717,7 +747,7 @@ exports.getCustomersAdmin = async (req, res, next) => {
           email: ord.customerEmail,
           name: ord.shippingAddress?.fullName || ord.customerName || '',
           phone: ord.customerPhone || ord.shippingAddress?.phone || '',
-          shippingAddress: ord.shippingAddress || null,
+          shippingAddress: ordAddr,
           orderCount: 0,
           totalSpent: 0,
           firstOrderAt: ord.createdAt,
@@ -725,7 +755,7 @@ exports.getCustomersAdmin = async (req, res, next) => {
         };
         prev.orderCount += 1;
         prev.totalSpent += amount;
-        if (!prev.shippingAddress && ord.shippingAddress) prev.shippingAddress = ord.shippingAddress;
+        if (!prev.shippingAddress && ordAddr) prev.shippingAddress = ordAddr;
         if (ord.createdAt && (!prev.firstOrderAt || ord.createdAt < prev.firstOrderAt)) {
           prev.firstOrderAt = ord.createdAt;
         }
@@ -741,8 +771,15 @@ exports.getCustomersAdmin = async (req, res, next) => {
       const emailStat = emailKey ? statsByEmail.get(emailKey) : null;
       const orderCount = Math.max(userStat?.orderCount || 0, emailStat?.orderCount || 0);
       const totalSpent = Math.max(userStat?.totalSpent || 0, emailStat?.totalSpent || 0);
+      const savedAddrs = Array.isArray(c.addresses) ? c.addresses : [];
+      const fallbackOrderAddr = userStat?.shippingAddress || emailStat?.shippingAddress || null;
+      const primaryAddr =
+        savedAddrs.find((a) => a.isDefault) || savedAddrs[0] || fallbackOrderAddr;
       return {
         ...c,
+        addresses: savedAddrs.length > 0 ? savedAddrs : primaryAddr ? [primaryAddr] : [],
+        primaryAddress: primaryAddr || null,
+        formattedAddress: formatAddress(primaryAddr),
         isGuest: false,
         orderCount,
         totalSpent,
@@ -757,6 +794,8 @@ exports.getCustomersAdmin = async (req, res, next) => {
         email: row.email || emailKey,
         phone: row.phone || '',
         addresses: row.shippingAddress ? [row.shippingAddress] : [],
+        primaryAddress: row.shippingAddress || null,
+        formattedAddress: formatAddress(row.shippingAddress),
         isActive: true,
         isGuest: true,
         orderCount: row.orderCount,
@@ -771,7 +810,8 @@ exports.getCustomersAdmin = async (req, res, next) => {
           return (
             String(c.name || '').toLowerCase().includes(q) ||
             String(c.email || '').toLowerCase().includes(q) ||
-            String(c.phone || '').toLowerCase().includes(q)
+            String(c.phone || '').toLowerCase().includes(q) ||
+            String(c.formattedAddress || '').toLowerCase().includes(q)
           );
         })
       : combined;

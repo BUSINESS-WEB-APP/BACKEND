@@ -86,6 +86,11 @@ const orderSchema = new mongoose.Schema(
     returnReason: { type: String, default: '' },
     exchangeReason: { type: String, default: '' },
     adminNote: { type: String, default: '' },
+    invoice: { type: mongoose.Schema.Types.ObjectId, ref: 'Invoice', default: null },
+    invoiceNumber: { type: String, default: '' },
+    invoiceStatus: { type: String, enum: ['', 'issued', 'cancelled', 'refunded'], default: '' },
+    invoiceIssuedAt: { type: Date, default: null },
+    invoiceGenerationError: { type: String, default: '' },
   },
   { timestamps: true }
 );

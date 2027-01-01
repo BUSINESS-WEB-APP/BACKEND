@@ -9,6 +9,7 @@ const { generateOrderNumber } = require('../utils/helpers');
 const cache = require('../utils/cache');
 const { invalidateUserCache } = require('../middleware/auth');
 const googleSheets = require('../services/googleSheetsService');
+const { ensureInvoiceForOrder, syncInvoiceWithOrderLifecycle } = require('../services/invoiceService');
 
 const isDemoRazorpay = () => {
   const key = process.env.RAZORPAY_KEY_ID || '';
@@ -392,6 +393,21 @@ exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
       orderNumber,
       shippingAddress
     );
+
+    try {
+      const invRes = await ensureInvoiceForOrder(order._id, { allowGenerate: true });
+      if (invRes?.invoice) {
+        order.invoice = invRes.invoice._id;
+        order.invoiceNumber = invRes.invoice.invoiceNumber;
+        order.invoiceStatus = invRes.invoice.status;
+        order.invoiceIssuedAt = invRes.invoice.issuedAt;
+        order.invoiceGenerationError = '';
+      }
+    } catch (invErr) {
+      console.error(`[Invoice] Auto-generation failed for ${orderNumber}:`, invErr.message);
+      order.invoiceGenerationError = invErr.message || 'Invoice generation failed';
+    }
+
     googleSheets.queueSync(['orders', 'customers', 'products', 'inventory', 'coupons']);
     res.status(201).json({ order });
   } catch (err) {
@@ -471,8 +487,12 @@ exports.cancelOrder = async (req, res, next) => {
 
     await restoreOrderStock(order);
     await order.save();
+    await syncInvoiceWithOrderLifecycle(order, order.cancellationReason).catch((e) =>
+      console.error('[Invoice] Cancel lifecycle sync error:', e.message)
+    );
+    const updatedOrder = await Order.findById(order._id);
     googleSheets.queueSync(['orders', 'products', 'inventory']);
-    res.json({ order, message: 'Order cancelled and stock restored' });
+    res.json({ order: updatedOrder || order, message: 'Order cancelled and stock restored' });
   } catch (err) {
     next(err);
   }
@@ -549,7 +569,9 @@ exports.getAllOrdersAdmin = async (req, res, next) => {
 
 exports.getOrderByIdAdmin = async (req, res, next) => {
   try {
-    const order = await Order.findById(req.params.id).populate('user', 'name email phone');
+    const order = await Order.findById(req.params.id)
+      .populate('user', 'name email phone')
+      .populate('invoice');
     if (!order) return res.status(404).json({ message: 'Order not found' });
     res.json({ order });
   } catch (err) {
@@ -619,8 +641,12 @@ exports.updateOrderStatusAdmin = async (req, res, next) => {
     }
 
     await order.save();
+    await syncInvoiceWithOrderLifecycle(order, statusNote).catch((e) =>
+      console.error('[Invoice] Status lifecycle sync error:', e.message)
+    );
+    const refreshedOrder = await Order.findById(order._id);
     googleSheets.queueSync(['orders', 'products', 'inventory']);
-    res.json({ order });
+    res.json({ order: refreshedOrder || order });
   } catch (err) {
     next(err);
   }

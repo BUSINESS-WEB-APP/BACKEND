@@ -22,6 +22,7 @@ const settingsAdminRoutes = require('./routes/settingsAdminRoutes');
 const uploadRoutes = require('./routes/uploadRoutes');
 const seoRoutes = require('./routes/seoRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const invoiceRoutes = require('./routes/invoiceRoutes');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -141,6 +142,7 @@ app.use('/api', reviewEnquiryRoutes);
 app.use('/api', settingsAdminRoutes);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/chat', chatRoutes);
+app.use('/api/invoices', invoiceRoutes);
 
 app.use((req, res) => {
   res.status(404).json({ message: `Route not found: ${req.originalUrl}` });

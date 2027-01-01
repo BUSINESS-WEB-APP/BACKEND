@@ -41,7 +41,6 @@ exports.createBanner = async (req, res, next) => {
   try {
     const banner = await Banner.create(req.body);
     invalidateBannerOfferCaches();
-    googleSheets.queueSync(['banners']);
     res.status(201).json({ banner });
   } catch (err) {
     next(err);
@@ -56,7 +55,6 @@ exports.updateBanner = async (req, res, next) => {
     });
     if (!banner) return res.status(404).json({ message: 'Banner not found' });
     invalidateBannerOfferCaches();
-    googleSheets.queueSync(['banners']);
     res.json({ banner });
   } catch (err) {
     next(err);
@@ -68,7 +66,6 @@ exports.deleteBanner = async (req, res, next) => {
     const banner = await Banner.findByIdAndDelete(req.params.id);
     if (!banner) return res.status(404).json({ message: 'Banner not found' });
     invalidateBannerOfferCaches();
-    googleSheets.queueSync(['banners']);
     res.json({ message: 'Banner deleted' });
   } catch (err) {
     next(err);

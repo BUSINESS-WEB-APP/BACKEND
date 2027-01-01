@@ -5,11 +5,11 @@ const User = require('../models/User');
 const Category = require('../models/Category');
 const Coupon = require('../models/Coupon');
 const Offer = require('../models/Offer');
-const Banner = require('../models/Banner');
 const Review = require('../models/Review');
 const Enquiry = require('../models/Enquiry');
-const SiteSettings = require('../models/SiteSettings');
 const GoogleSheetSyncState = require('../models/GoogleSheetSyncState');
+
+const DEPRECATED_TAB_TITLES = new Set(['banners', 'homepage cms', 'chatbot']);
 
 const DEFAULT_SPREADSHEET_ID = '1Qdkm6oUBogbfyH2eaXWGmtcIr0TFTKdWIi3kCCwXHQ0';
 const DEFAULT_SPREADSHEET_URL =
@@ -40,17 +40,17 @@ const TAB_CONFIGS = {
     preserveMissingRows: false,
     theme: { tab: '#8B0E18', headerBg: '#8B0E18', zebraBg: '#FEF7F8' },
     columns: [
-      { header: 'Product ID', width: 195, type: 'id' },
-      { header: 'Product Name', width: 185, type: 'text' },
-      { header: 'Description', width: 310, type: 'long' },
-      { header: 'Category', width: 135, type: 'center_text' },
-      { header: 'Price', width: 95, type: 'currency' },
-      { header: 'Sale Price', width: 100, type: 'currency' },
-      { header: 'Stock', width: 80, type: 'number' },
-      { header: 'Product Status', width: 125, type: 'status' },
-      { header: 'Product Images', width: 220, type: 'url' },
-      { header: 'Created Date', width: 165, type: 'date' },
-      { header: 'Updated Date', width: 165, type: 'date' },
+      { header: 'Product ID', width: 235, type: 'id' },
+      { header: 'Product Name', width: 195, type: 'text' },
+      { header: 'Description', width: 340, type: 'long' },
+      { header: 'Category', width: 140, type: 'center_text' },
+      { header: 'Price', width: 100, type: 'currency' },
+      { header: 'Sale Price', width: 105, type: 'currency' },
+      { header: 'Stock', width: 85, type: 'number' },
+      { header: 'Product Status', width: 130, type: 'status' },
+      { header: 'Product Images', width: 225, type: 'url' },
+      { header: 'Created Date', width: 175, type: 'date' },
+      { header: 'Updated Date', width: 175, type: 'date' },
     ],
   },
   orders: {
@@ -147,48 +147,17 @@ const TAB_CONFIGS = {
     preserveMissingRows: false,
     theme: { tab: '#E11D48', headerBg: '#9F1239', zebraBg: '#FFF1F2' },
     columns: [
-      { header: 'Offer ID', width: 195, type: 'id' },
+      { header: 'Offer ID', width: 235, type: 'id' },
       { header: 'Title', width: 200, type: 'text' },
       { header: 'Subtitle', width: 260, type: 'long' },
       { header: 'Badge', width: 130, type: 'center_text' },
       { header: 'Discount Label', width: 130, type: 'center_text' },
       { header: 'Coupon Code', width: 125, type: 'center_text' },
       { header: 'Categories', width: 180, type: 'text' },
-      { header: 'Start Date', width: 165, type: 'date' },
-      { header: 'End Date', width: 165, type: 'date' },
+      { header: 'Start Date', width: 175, type: 'date' },
+      { header: 'End Date', width: 175, type: 'date' },
       { header: 'Active', width: 95, type: 'status' },
-      { header: 'Updated Date', width: 165, type: 'date' },
-    ],
-  },
-  banners: {
-    preferredTitle: 'Banners',
-    idColIndex: 0,
-    preserveMissingRows: false,
-    theme: { tab: '#4F46E5', headerBg: '#3730A3', zebraBg: '#EEF2FF' },
-    columns: [
-      { header: 'Banner ID', width: 195, type: 'id' },
-      { header: 'Title', width: 200, type: 'text' },
-      { header: 'Subtitle', width: 260, type: 'long' },
-      { header: 'Badge Text', width: 130, type: 'center_text' },
-      { header: 'Placement', width: 125, type: 'center_text' },
-      { header: 'CTA Text', width: 130, type: 'center_text' },
-      { header: 'CTA Link', width: 160, type: 'url' },
-      { header: 'Desktop Image', width: 220, type: 'url' },
-      { header: 'Display Order', width: 115, type: 'number' },
-      { header: 'Active', width: 95, type: 'status' },
-      { header: 'Updated Date', width: 165, type: 'date' },
-    ],
-  },
-  homepage: {
-    preferredTitle: 'Homepage CMS',
-    idColIndex: 0,
-    preserveMissingRows: false,
-    theme: { tab: '#475569', headerBg: '#334155', zebraBg: '#F8FAFC' },
-    columns: [
-      { header: 'Section Key', width: 170, type: 'id' },
-      { header: 'Setting Name', width: 230, type: 'text' },
-      { header: 'Value', width: 340, type: 'long' },
-      { header: 'Updated Date', width: 165, type: 'date' },
+      { header: 'Updated Date', width: 175, type: 'date' },
     ],
   },
   reviews: {
@@ -197,7 +166,7 @@ const TAB_CONFIGS = {
     preserveMissingRows: false,
     theme: { tab: '#EA580C', headerBg: '#9A3412', zebraBg: '#FFF7ED' },
     columns: [
-      { header: 'Review ID', width: 195, type: 'id' },
+      { header: 'Review ID', width: 235, type: 'id' },
       { header: 'Product Name', width: 190, type: 'text' },
       { header: 'Customer Name', width: 160, type: 'text' },
       { header: 'Rating', width: 85, type: 'number' },
@@ -206,7 +175,7 @@ const TAB_CONFIGS = {
       { header: 'Verified Buyer', width: 115, type: 'status' },
       { header: 'Approved', width: 110, type: 'status' },
       { header: 'Admin Reply', width: 250, type: 'long' },
-      { header: 'Created Date', width: 165, type: 'date' },
+      { header: 'Created Date', width: 175, type: 'date' },
     ],
   },
   enquiries: {
@@ -215,7 +184,7 @@ const TAB_CONFIGS = {
     preserveMissingRows: false,
     theme: { tab: '#0D9488', headerBg: '#115E59', zebraBg: '#F0FDFA' },
     columns: [
-      { header: 'Enquiry ID', width: 195, type: 'id' },
+      { header: 'Enquiry ID', width: 235, type: 'id' },
       { header: 'Customer Name', width: 165, type: 'text' },
       { header: 'Email', width: 220, type: 'text' },
       { header: 'Phone', width: 135, type: 'center_text' },
@@ -224,21 +193,7 @@ const TAB_CONFIGS = {
       { header: 'Source', width: 120, type: 'center_text' },
       { header: 'Status', width: 120, type: 'status' },
       { header: 'Admin Notes', width: 240, type: 'long' },
-      { header: 'Created Date', width: 165, type: 'date' },
-    ],
-  },
-  chatbot: {
-    preferredTitle: 'Chatbot',
-    idColIndex: 0,
-    preserveMissingRows: false,
-    theme: { tab: '#7C3AED', headerBg: '#4C1D95', zebraBg: '#F5F3FF' },
-    columns: [
-      { header: 'Record ID', width: 185, type: 'id' },
-      { header: 'Type', width: 120, type: 'center_text' },
-      { header: 'Key / Question', width: 240, type: 'long' },
-      { header: 'Value / Answer', width: 320, type: 'long' },
-      { header: 'Keywords / Details', width: 210, type: 'long' },
-      { header: 'Active / Updated', width: 165, type: 'status' },
+      { header: 'Created Date', width: 175, type: 'date' },
     ],
   },
   escalations: {
@@ -247,7 +202,7 @@ const TAB_CONFIGS = {
     preserveMissingRows: false,
     theme: { tab: '#DC2626', headerBg: '#991B1B', zebraBg: '#FEF2F2' },
     columns: [
-      { header: 'Escalation ID', width: 195, type: 'id' },
+      { header: 'Escalation ID', width: 235, type: 'id' },
       { header: 'Customer Name', width: 165, type: 'text' },
       { header: 'Email', width: 220, type: 'text' },
       { header: 'Phone', width: 135, type: 'center_text' },
@@ -255,7 +210,7 @@ const TAB_CONFIGS = {
       { header: 'Message', width: 310, type: 'long' },
       { header: 'Status', width: 120, type: 'status' },
       { header: 'Admin Notes', width: 240, type: 'long' },
-      { header: 'Created Date', width: 165, type: 'date' },
+      { header: 'Created Date', width: 175, type: 'date' },
     ],
   },
 };
@@ -410,14 +365,18 @@ function fmtDate(d) {
   if (!d) return '';
   const dt = new Date(d);
   if (Number.isNaN(dt.getTime())) return '';
-  return dt.toLocaleString('en-IN', {
+  const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Kolkata',
     year: 'numeric',
-    month: 'short',
+    month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
-  });
+    hour12: false,
+  }).formatToParts(dt);
+  const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+  const hour = map.hour === '24' ? '00' : map.hour;
+  return `${map.year}-${map.month}-${map.day} ${hour}:${map.minute}`;
 }
 
 function fmtAddress(addr) {
@@ -511,6 +470,15 @@ async function reconcileTab(creds, tabInfo, config, desiredRows) {
   const desiredIdSet = new Set();
   const appendRows = [];
 
+  const encodeSheetRow = (row) =>
+    row.map((cell, idx) => {
+      const colType = config.columns?.[idx]?.type;
+      if (colType === 'id' && cell !== '' && cell !== null && cell !== undefined) {
+        return `'${String(cell)}`;
+      }
+      return cell;
+    });
+
   for (const desired of desiredRows) {
     const normalizedRow = headers.map((_, idx) =>
       desired[idx] === undefined || desired[idx] === null ? '' : desired[idx]
@@ -527,11 +495,11 @@ async function reconcileTab(creds, tabInfo, config, desiredRows) {
       if (changed) {
         updateBatch.push({
           range: `${escaped}!A${existing.rowNum}:${endCol}${existing.rowNum}`,
-          values: [normalizedRow],
+          values: [encodeSheetRow(normalizedRow)],
         });
       }
     } else {
-      appendRows.push(normalizedRow);
+      appendRows.push(encodeSheetRow(normalizedRow));
     }
   }
 
@@ -673,18 +641,18 @@ async function applyTabFormatting(creds, tabInfo, config, sheetValues) {
     const isDate = col.type === 'date';
     const isId = col.type === 'id';
     const isLong = col.type === 'long';
-    const isCenter = isNumber || isStatus || isDate || col.type === 'center_text';
+    const isCenter = isNumber || isStatus || isDate || isId || col.type === 'center_text';
 
     const colFormat = {
       horizontalAlignment: isCurrency ? 'RIGHT' : isCenter ? 'CENTER' : 'LEFT',
       verticalAlignment: 'MIDDLE',
       wrapStrategy: isLong ? 'WRAP' : 'CLIP',
-      padding: { top: 4, bottom: 4, left: 8, right: 8 },
+      padding: { top: 6, bottom: 6, left: 10, right: 10 },
       textFormat: {
-        fontFamily: isId ? 'Roboto Mono' : 'Arial',
-        fontSize: isId || isDate || col.type === 'url' ? 9 : 10,
+        fontFamily: 'Arial',
+        fontSize: col.type === 'url' ? 9 : 10,
         bold: isCurrency || isStatus,
-        foregroundColor: isId || isDate ? MUTED_TEXT_RGB : DARK_TEXT_RGB,
+        foregroundColor: col.type === 'url' ? MUTED_TEXT_RGB : DARK_TEXT_RGB,
       },
     };
 
@@ -692,6 +660,10 @@ async function applyTabFormatting(creds, tabInfo, config, sheetValues) {
       colFormat.numberFormat = { type: 'CURRENCY', pattern: '"₹"#,##0' };
     } else if (isNumber) {
       colFormat.numberFormat = { type: 'NUMBER', pattern: '#,##0' };
+    } else if (isDate) {
+      colFormat.numberFormat = { type: 'DATE_TIME', pattern: 'yyyy-mm-dd hh:mm' };
+    } else if (isId) {
+      colFormat.numberFormat = { type: 'TEXT' };
     }
 
     requests.push({
@@ -835,6 +807,18 @@ async function applyTabFormatting(creds, tabInfo, config, sheetValues) {
       bottom: thickDark,
     },
   });
+  if (totalRows > 1) {
+    requests.push({
+      autoResizeDimensions: {
+        dimensions: {
+          sheetId,
+          dimension: 'ROWS',
+          startIndex: 1,
+          endIndex: totalRows,
+        },
+      },
+    });
+  }
 
   await sheetsApiRequest(creds, 'POST', ':batchUpdate', { requests });
 }
@@ -1065,53 +1049,6 @@ async function buildOffersRows() {
   ]);
 }
 
-async function buildBannersRows() {
-  const banners = await Banner.find().sort({ displayOrder: 1, createdAt: -1 }).lean();
-  return banners.map((b) => [
-    String(b._id),
-    cleanStr(b.title, 180),
-    cleanStr(b.subtitle, 300),
-    b.badgeText || '',
-    b.placement || 'hero',
-    b.ctaText || '',
-    b.ctaLink || '',
-    b.imageDesktop || '',
-    Number(b.displayOrder || 0),
-    b.isActive ? 'Yes' : 'No',
-    fmtDate(b.updatedAt),
-  ]);
-}
-
-async function buildHomepageRows() {
-  const settings = await SiteSettings.findOne({ key: 'global' }).lean();
-  if (!settings) return [];
-  const updated = fmtDate(settings.updatedAt);
-  const hs = settings.homepageSections || {};
-  const sc = settings.shippingConfig || {};
-  const ci = settings.contactInfo || {};
-  const ep = settings.exchangePolicy || {};
-
-  return [
-    ['store_name', 'Store Name', settings.storeName || 'REDVEIN', updated],
-    ['tagline', 'Tagline', settings.tagline || '', updated],
-    ['announcement', 'Announcement Bar', `${settings.announcementEnabled ? 'Enabled' : 'Hidden'} | ${settings.announcementText || ''}`, updated],
-    ['section_hero', 'Show Hero Section', hs.showHero !== false ? 'Shown' : 'Hidden', updated],
-    ['section_categories', 'Show Categories Section', hs.showCategories !== false ? 'Shown' : 'Hidden', updated],
-    ['section_new_arrivals', 'Show New Arrivals Section', hs.showNewArrivals !== false ? 'Shown' : 'Hidden', updated],
-    ['section_offers', 'Show Offers Section', hs.showOffers !== false ? 'Shown' : 'Hidden', updated],
-    ['section_best_sellers', 'Show Best Sellers Section', hs.showBestSellers !== false ? 'Shown' : 'Hidden', updated],
-    ['section_mid_banner', 'Show Mid Banner Section', hs.showMidBanner !== false ? 'Shown' : 'Hidden', updated],
-    ['section_editorial', 'Show Our Story Editorial', hs.showEditorial !== false ? 'Shown' : 'Hidden', updated],
-    ['section_unisex', 'Show Unisex Nav Section', hs.showUnisex ? 'Shown' : 'Hidden', updated],
-    ['shipping_threshold', 'Free Shipping Threshold (INR)', Number(sc.freeShippingThreshold ?? 1999), updated],
-    ['shipping_fee', 'Standard Shipping Fee (INR)', Number(sc.standardShippingFee ?? 99), updated],
-    ['exchange_policy', 'Exchange Policy Headline', ep.headline || '', updated],
-    ['contact_email', 'Contact Email', ci.email || '', updated],
-    ['contact_phone', 'Contact Phone', ci.phone || '', updated],
-    ['contact_address', 'Studio Address', ci.address || '', updated],
-  ];
-}
-
 async function buildReviewsRows() {
   const reviews = await Review.find().populate('product', 'name').sort({ createdAt: -1 }).lean();
   return reviews.map((r) => [
@@ -1144,30 +1081,6 @@ async function buildEnquiriesRows() {
   ]);
 }
 
-async function buildChatbotRows() {
-  const settings = await SiteSettings.findOne({ key: 'global' }).lean();
-  const cfg = settings?.chatbotConfig || {};
-  const updated = fmtDate(settings?.updatedAt);
-  const rows = [
-    ['cfg_status', 'Config', 'Chatbot Enabled', cfg.enabled !== false ? 'Yes' : 'No', '', updated],
-    ['cfg_name', 'Config', 'Bot Name', cfg.botName || 'REDVEIN CONCIERGE', '', updated],
-    ['cfg_welcome', 'Config', 'Welcome Message', cleanStr(cfg.welcomeMessage, 400), '', updated],
-    ['cfg_prompts', 'Config', 'Quick Prompts', (cfg.quickPrompts || []).join(' | '), '', updated],
-  ];
-
-  for (const faq of cfg.customFaqs || []) {
-    rows.push([
-      `faq_${String(faq._id || faq.question)}`,
-      'Custom FAQ',
-      cleanStr(faq.question, 250),
-      cleanStr(faq.answer, 500),
-      (faq.keywords || []).join(', '),
-      faq.isActive !== false ? 'Active' : 'Inactive',
-    ]);
-  }
-  return rows;
-}
-
 async function buildEscalationsRows() {
   const items = await Enquiry.find({ source: 'chatbot' }).sort({ createdAt: -1 }).lean();
   return items.map((e) => [
@@ -1191,11 +1104,8 @@ const SCOPE_BUILDERS = {
   inventory: buildInventoryRows,
   coupons: buildCouponsRows,
   offers: buildOffersRows,
-  banners: buildBannersRows,
-  homepage: buildHomepageRows,
   reviews: buildReviewsRows,
   enquiries: buildEnquiriesRows,
-  chatbot: buildChatbotRows,
   escalations: buildEscalationsRows,
 };
 
@@ -1257,6 +1167,20 @@ async function runSyncScopes(scopes) {
 
   try {
     const { byLower } = await resolveSpreadsheetTabMap(creds);
+
+    // Cleanly remove deprecated Banners / Homepage CMS / Chatbot tabs if previously created
+    const deleteRequests = [];
+    for (const depKey of DEPRECATED_TAB_TITLES) {
+      const depTab = byLower.get(depKey);
+      if (depTab && depTab.sheetId !== null && depTab.sheetId !== undefined) {
+        deleteRequests.push({ deleteSheet: { sheetId: depTab.sheetId } });
+        byLower.delete(depKey);
+      }
+    }
+    if (deleteRequests.length > 0 && byLower.size > 0) {
+      await sheetsApiRequest(creds, 'POST', ':batchUpdate', { requests: deleteRequests });
+    }
+
     const results = {};
     const tabCounts = {};
 
@@ -1268,6 +1192,11 @@ async function runSyncScopes(scopes) {
       results[scope] = summary;
       tabCounts[tabInfo.title] = summary.totalRows;
     }
+
+    await GoogleSheetSyncState.updateOne(
+      { key: 'global' },
+      { $unset: { 'tabCounts.Banners': '', 'tabCounts.Homepage CMS': '', 'tabCounts.Chatbot': '' } }
+    ).catch(() => {});
 
     await recordSyncOutcome({ status: 'connected', lastError: '', tabCounts });
     return { synced: true, results };

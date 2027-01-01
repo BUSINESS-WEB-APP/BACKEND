@@ -185,7 +185,6 @@ exports.updateSiteSettings = async (req, res, next) => {
 
     cache.del('settings:global');
     cache.del('storefront:bootstrap');
-    googleSheets.queueSync(['homepage', 'chatbot']);
     res.json({ settings });
   } catch (err) {
     next(err);

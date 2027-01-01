@@ -1,6 +1,7 @@
 const Banner = require('../models/Banner');
 const Offer = require('../models/Offer');
 const cache = require('../utils/cache');
+const googleSheets = require('../services/googleSheetsService');
 
 const invalidateBannerOfferCaches = () => {
   cache.invalidatePrefix('banners:');
@@ -40,6 +41,7 @@ exports.createBanner = async (req, res, next) => {
   try {
     const banner = await Banner.create(req.body);
     invalidateBannerOfferCaches();
+    googleSheets.queueSync(['banners']);
     res.status(201).json({ banner });
   } catch (err) {
     next(err);
@@ -54,6 +56,7 @@ exports.updateBanner = async (req, res, next) => {
     });
     if (!banner) return res.status(404).json({ message: 'Banner not found' });
     invalidateBannerOfferCaches();
+    googleSheets.queueSync(['banners']);
     res.json({ banner });
   } catch (err) {
     next(err);
@@ -65,6 +68,7 @@ exports.deleteBanner = async (req, res, next) => {
     const banner = await Banner.findByIdAndDelete(req.params.id);
     if (!banner) return res.status(404).json({ message: 'Banner not found' });
     invalidateBannerOfferCaches();
+    googleSheets.queueSync(['banners']);
     res.json({ message: 'Banner deleted' });
   } catch (err) {
     next(err);
@@ -104,6 +108,7 @@ exports.createOffer = async (req, res, next) => {
     const offer = await Offer.create(req.body);
     await offer.populate('applicableCategories', 'name slug');
     invalidateBannerOfferCaches();
+    googleSheets.queueSync(['offers']);
     res.status(201).json({ offer });
   } catch (err) {
     next(err);
@@ -118,6 +123,7 @@ exports.updateOffer = async (req, res, next) => {
     }).populate('applicableCategories', 'name slug');
     if (!offer) return res.status(404).json({ message: 'Offer not found' });
     invalidateBannerOfferCaches();
+    googleSheets.queueSync(['offers']);
     res.json({ offer });
   } catch (err) {
     next(err);
@@ -129,6 +135,7 @@ exports.deleteOffer = async (req, res, next) => {
     const offer = await Offer.findByIdAndDelete(req.params.id);
     if (!offer) return res.status(404).json({ message: 'Offer not found' });
     invalidateBannerOfferCaches();
+    googleSheets.queueSync(['offers']);
     res.json({ message: 'Offer deleted' });
   } catch (err) {
     next(err);

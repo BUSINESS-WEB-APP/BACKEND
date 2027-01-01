@@ -8,6 +8,7 @@ const SiteSettings = require('../models/SiteSettings');
 const { generateOrderNumber } = require('../utils/helpers');
 const cache = require('../utils/cache');
 const { invalidateUserCache } = require('../middleware/auth');
+const googleSheets = require('../services/googleSheetsService');
 
 const isDemoRazorpay = () => {
   const key = process.env.RAZORPAY_KEY_ID || '';
@@ -391,6 +392,7 @@ exports.verifyRazorpayAndPlaceOrder = async (req, res, next) => {
       orderNumber,
       shippingAddress
     );
+    googleSheets.queueSync(['orders', 'customers', 'products', 'inventory', 'coupons']);
     res.status(201).json({ order });
   } catch (err) {
     next(err);
@@ -469,6 +471,7 @@ exports.cancelOrder = async (req, res, next) => {
 
     await restoreOrderStock(order);
     await order.save();
+    googleSheets.queueSync(['orders', 'products', 'inventory']);
     res.json({ order, message: 'Order cancelled and stock restored' });
   } catch (err) {
     next(err);
@@ -505,6 +508,7 @@ exports.requestReturn = async (req, res, next) => {
     });
 
     await order.save();
+    googleSheets.queueSync(['orders']);
     res.json({ order, message: 'Exchange request submitted' });
   } catch (err) {
     next(err);
@@ -615,6 +619,7 @@ exports.updateOrderStatusAdmin = async (req, res, next) => {
     }
 
     await order.save();
+    googleSheets.queueSync(['orders', 'products', 'inventory']);
     res.json({ order });
   } catch (err) {
     next(err);

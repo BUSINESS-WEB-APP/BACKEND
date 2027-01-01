@@ -5,6 +5,7 @@ const Order = require('../models/Order');
 const Coupon = require('../models/Coupon');
 const Offer = require('../models/Offer');
 const Enquiry = require('../models/Enquiry');
+const googleSheets = require('../services/googleSheetsService');
 
 const STOP_WORDS = new Set([
   'a', 'an', 'the', 'is', 'are', 'was', 'were', 'am', 'i', 'me', 'my', 'we', 'you', 'your',
@@ -494,6 +495,7 @@ exports.escalateToSupport = async (req, res, next) => {
       source: 'chatbot',
     });
 
+    googleSheets.queueSync(['enquiries', 'escalations']);
     res.status(201).json({
       enquiry,
       message: 'Support ticket created! Our team will reach out to you shortly.',

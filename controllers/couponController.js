@@ -1,4 +1,5 @@
 const Coupon = require('../models/Coupon');
+const googleSheets = require('../services/googleSheetsService');
 
 exports.validateCoupon = async (req, res, next) => {
   try {
@@ -81,6 +82,7 @@ exports.createCoupon = async (req, res, next) => {
   try {
     const payload = { ...req.body, code: String(req.body.code || '').trim().toUpperCase() };
     const coupon = await Coupon.create(payload);
+    googleSheets.queueSync(['coupons']);
     res.status(201).json({ coupon });
   } catch (err) {
     next(err);
@@ -93,6 +95,7 @@ exports.updateCoupon = async (req, res, next) => {
     if (payload.code) payload.code = payload.code.trim().toUpperCase();
     const coupon = await Coupon.findByIdAndUpdate(req.params.id, payload, { new: true, runValidators: true });
     if (!coupon) return res.status(404).json({ message: 'Coupon not found' });
+    googleSheets.queueSync(['coupons']);
     res.json({ coupon });
   } catch (err) {
     next(err);
@@ -103,6 +106,7 @@ exports.deleteCoupon = async (req, res, next) => {
   try {
     const coupon = await Coupon.findByIdAndDelete(req.params.id);
     if (!coupon) return res.status(404).json({ message: 'Coupon not found' });
+    googleSheets.queueSync(['coupons']);
     res.json({ message: 'Coupon deleted' });
   } catch (err) {
     next(err);

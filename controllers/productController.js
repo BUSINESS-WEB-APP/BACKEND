@@ -4,6 +4,7 @@ const Category = require('../models/Category');
 const Review = require('../models/Review');
 const { slugify } = require('../utils/helpers');
 const cache = require('../utils/cache');
+const googleSheets = require('../services/googleSheetsService');
 
 const {
   getColorFamiliesFromHex,
@@ -612,6 +613,7 @@ exports.createProduct = async (req, res, next) => {
     const product = await Product.create(payload);
     await product.populate('category', 'name slug');
     invalidateProductCaches();
+    googleSheets.queueSync(['products', 'inventory']);
     res.status(201).json({ product });
   } catch (err) {
     next(err);
@@ -640,6 +642,7 @@ exports.updateProduct = async (req, res, next) => {
     await product.save();
     await product.populate('category', 'name slug');
     invalidateProductCaches();
+    googleSheets.queueSync(['products', 'inventory']);
     res.json({ product });
   } catch (err) {
     next(err);
@@ -653,6 +656,7 @@ exports.deleteProduct = async (req, res, next) => {
       return res.status(404).json({ message: 'Product not found' });
     }
     invalidateProductCaches();
+    googleSheets.queueSync(['products', 'inventory']);
     res.json({ message: 'Product deleted successfully' });
   } catch (err) {
     next(err);
@@ -669,6 +673,7 @@ exports.toggleProductFlags = async (req, res, next) => {
       product[field] = !product[field];
       await product.save();
       invalidateProductCaches();
+      googleSheets.queueSync(['products']);
     }
     res.json({ product });
   } catch (err) {
@@ -698,6 +703,7 @@ exports.bulkUpdateInventory = async (req, res, next) => {
     }
 
     invalidateProductCaches();
+    googleSheets.queueSync(['products', 'inventory']);
     res.json({ message: 'Inventory updated successfully' });
   } catch (err) {
     next(err);

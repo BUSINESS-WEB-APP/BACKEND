@@ -13,4 +13,7 @@ router.get('/admin/customers', protect, adminOnly, ctrl.getCustomersAdmin);
 router.get('/admin/customers/:id', protect, adminOnly, ctrl.getCustomerDetailAdmin);
 router.patch('/admin/customers/:id/toggle', protect, adminOnly, ctrl.toggleCustomerStatusAdmin);
 
+router.get('/admin/google-sheets/status', protect, adminOnly, ctrl.getGoogleSheetsStatus);
+router.post('/admin/google-sheets/sync', protect, adminOnly, ctrl.syncGoogleSheetsNow);
+
 module.exports = router;

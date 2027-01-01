@@ -9,6 +9,7 @@ const Enquiry = require('../models/Enquiry');
 const Review = require('../models/Review');
 const cache = require('../utils/cache');
 const { invalidateUserCache } = require('../middleware/auth');
+const googleSheets = require('../services/googleSheetsService');
 
 const STOREFRONT_TTL_MS = 60000;
 
@@ -184,6 +185,7 @@ exports.updateSiteSettings = async (req, res, next) => {
 
     cache.del('settings:global');
     cache.del('storefront:bootstrap');
+    googleSheets.queueSync(['homepage', 'chatbot']);
     res.json({ settings });
   } catch (err) {
     next(err);
@@ -874,7 +876,28 @@ exports.toggleCustomerStatusAdmin = async (req, res, next) => {
     customer.isActive = !customer.isActive;
     await customer.save();
     invalidateUserCache(customer._id);
+    googleSheets.queueSync(['customers']);
     res.json({ customer });
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.getGoogleSheetsStatus = async (req, res, next) => {
+  try {
+    const verifyRemote = req.query.verify === 'true';
+    const status = await googleSheets.getIntegrationStatus({ verifyRemote });
+    res.json(status);
+  } catch (err) {
+    next(err);
+  }
+};
+
+exports.syncGoogleSheetsNow = async (req, res, next) => {
+  try {
+    const syncResult = await googleSheets.syncAllNow();
+    const status = await googleSheets.getIntegrationStatus({ verifyRemote: false });
+    res.json({ syncResult, ...status });
   } catch (err) {
     next(err);
   }

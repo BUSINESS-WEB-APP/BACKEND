@@ -2,6 +2,7 @@ const Category = require('../models/Category');
 const Product = require('../models/Product');
 const { slugify } = require('../utils/helpers');
 const cache = require('../utils/cache');
+const googleSheets = require('../services/googleSheetsService');
 
 const VALID_SECTIONS = ['men', 'women', 'unisex'];
 const DEFAULT_ACTIVE_SECTIONS = ['men', 'women'];
@@ -138,6 +139,7 @@ exports.createCategory = async (req, res, next) => {
     });
     await category.populate('parentCategory', 'name slug');
     invalidateCategoryCaches();
+    googleSheets.queueSync(['categories']);
     res.status(201).json({ category });
   } catch (err) {
     next(err);
@@ -197,6 +199,7 @@ exports.updateCategory = async (req, res, next) => {
 
     category.sections = normalizeSections(category.sections);
     invalidateCategoryCaches();
+    googleSheets.queueSync(['categories', 'products']);
     res.json({ category });
   } catch (err) {
     next(err);
@@ -224,6 +227,7 @@ exports.deleteCategory = async (req, res, next) => {
     const category = await Category.findByIdAndDelete(req.params.id);
     if (!category) return res.status(404).json({ message: 'Category not found' });
     invalidateCategoryCaches();
+    googleSheets.queueSync(['categories']);
     res.json({ message: 'Category deleted successfully' });
   } catch (err) {
     next(err);

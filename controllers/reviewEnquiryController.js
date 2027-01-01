@@ -3,6 +3,7 @@ const Product = require('../models/Product');
 const Order = require('../models/Order');
 const Enquiry = require('../models/Enquiry');
 const cache = require('../utils/cache');
+const googleSheets = require('../services/googleSheetsService');
 
 async function recalculateProductRating(productId) {
   const stats = await Review.aggregate([
@@ -63,6 +64,7 @@ exports.createReview = async (req, res, next) => {
     });
 
     await recalculateProductRating(product._id);
+    googleSheets.queueSync(['reviews']);
     res.status(201).json({ review });
   } catch (err) {
     next(err);
@@ -89,6 +91,7 @@ exports.updateReviewAdmin = async (req, res, next) => {
     );
     if (!review) return res.status(404).json({ message: 'Review not found' });
     await recalculateProductRating(review.product._id);
+    googleSheets.queueSync(['reviews']);
     res.json({ review });
   } catch (err) {
     next(err);
@@ -100,6 +103,7 @@ exports.deleteReviewAdmin = async (req, res, next) => {
     const review = await Review.findByIdAndDelete(req.params.id);
     if (!review) return res.status(404).json({ message: 'Review not found' });
     await recalculateProductRating(review.product);
+    googleSheets.queueSync(['reviews']);
     res.json({ message: 'Review deleted' });
   } catch (err) {
     next(err);
@@ -114,6 +118,7 @@ exports.createEnquiry = async (req, res, next) => {
       return res.status(400).json({ message: 'Name, email, subject, and message are required' });
     }
     const enquiry = await Enquiry.create({ name, email, phone, subject, message });
+    googleSheets.queueSync(['enquiries']);
     res.status(201).json({ enquiry, message: 'Thank you! Your enquiry has been received.' });
   } catch (err) {
     next(err);
@@ -133,6 +138,7 @@ exports.updateEnquiryAdmin = async (req, res, next) => {
   try {
     const enquiry = await Enquiry.findByIdAndUpdate(req.params.id, req.body, { new: true });
     if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
+    googleSheets.queueSync(['enquiries', 'escalations']);
     res.json({ enquiry });
   } catch (err) {
     next(err);
@@ -143,6 +149,7 @@ exports.deleteEnquiryAdmin = async (req, res, next) => {
   try {
     const enquiry = await Enquiry.findByIdAndDelete(req.params.id);
     if (!enquiry) return res.status(404).json({ message: 'Enquiry not found' });
+    googleSheets.queueSync(['enquiries', 'escalations']);
     res.json({ message: 'Enquiry deleted' });
   } catch (err) {
     next(err);

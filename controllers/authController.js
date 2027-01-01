@@ -1,6 +1,7 @@
 const User = require('../models/User');
 const { generateToken } = require('../utils/helpers');
 const { invalidateUserCache } = require('../middleware/auth');
+const googleSheets = require('../services/googleSheetsService');
 
 exports.checkEmail = async (req, res, next) => {
   try {
@@ -48,6 +49,7 @@ exports.register = async (req, res, next) => {
     });
 
     const token = generateToken(user._id, user.role);
+    googleSheets.queueSync(['customers']);
     res.status(201).json({
       token,
       user: {
@@ -202,6 +204,7 @@ exports.updateProfile = async (req, res, next) => {
     await user.save();
     invalidateUserCache(user._id);
     const clean = await User.findById(user._id).populate('wishlist').lean();
+    googleSheets.queueSync(['customers']);
     res.json({
       message: passwordChanged
         ? 'Profile and password updated successfully'
@@ -241,6 +244,7 @@ exports.addAddress = async (req, res, next) => {
 
     await user.save();
     invalidateUserCache(user._id);
+    googleSheets.queueSync(['customers']);
     res.status(201).json({ addresses: user.addresses });
   } catch (err) {
     next(err);
@@ -260,6 +264,7 @@ exports.updateAddress = async (req, res, next) => {
     Object.assign(addr, req.body);
     await user.save();
     invalidateUserCache(user._id);
+    googleSheets.queueSync(['customers']);
     res.json({ addresses: user.addresses });
   } catch (err) {
     next(err);
@@ -278,6 +283,7 @@ exports.deleteAddress = async (req, res, next) => {
     }
     await user.save();
     invalidateUserCache(user._id);
+    googleSheets.queueSync(['customers']);
     res.json({ addresses: user.addresses });
   } catch (err) {
     next(err);

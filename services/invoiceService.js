@@ -1,8 +1,12 @@
+const fs = require('node:fs');
+const path = require('node:path');
 const PDFDocument = require('pdfkit');
 const Invoice = require('../models/Invoice');
 const InvoiceCounter = require('../models/InvoiceCounter');
 const Order = require('../models/Order');
 const SiteSettings = require('../models/SiteSettings');
+
+const SYNCOPATE_FONT_PATH = path.join(__dirname, '..', 'assets', 'fonts', 'Syncopate-Bold.ttf');
 
 const inFlightInvoiceLocks = new Map();
 
@@ -318,9 +322,21 @@ function generateInvoicePdfBuffer(invoice) {
       doc.rect(0, 0, pageW, headerH).fill(DARK);
       doc.rect(0, headerH, pageW, 4).fill(CRIMSON);
 
-      // Left brand + contact (No tagline, WhatsApp included, Non-GST)
-      doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(21).text('REDVEIN', padX, 24, { continued: true });
-      doc.fillColor('#E04B56').font('Helvetica-Bold').fontSize(14).text('®');
+      // Left brand (exact Syncopate logo font matching BrandWordmark: RED + Crimson V + EIN) + contact (No tagline, WhatsApp included)
+      const hasBrandFont = fs.existsSync(SYNCOPATE_FONT_PATH);
+      if (hasBrandFont) {
+        doc.registerFont('BrandSyncopate', SYNCOPATE_FONT_PATH);
+      }
+      const brandFont = hasBrandFont ? 'BrandSyncopate' : 'Helvetica-Bold';
+      const brandFontSize = hasBrandFont ? 18 : 21;
+      doc
+        .fillColor('#FAFAFA')
+        .font(brandFont)
+        .fontSize(brandFontSize)
+        .text('RED', padX, 25, { continued: true, characterSpacing: 2 });
+      doc.fillColor(CRIMSON).text('V', { continued: true, characterSpacing: 2 });
+      doc.fillColor('#FAFAFA').text('EIN', { continued: true, characterSpacing: 2 });
+      doc.fillColor('#A1A1AA').font('Helvetica-Bold').fontSize(10).text('®', { characterSpacing: 0 });
 
       const whatsapp = invoice.storeDetails?.whatsapp || '+91 9677493165';
       const storeEmail = invoice.storeDetails?.email || 'redvein.co@gmail.com';
@@ -373,10 +389,10 @@ function generateInvoicePdfBuffer(invoice) {
       const addressLines = [
         [addr.line1, addr.line2].filter(Boolean).join(', '),
         `${addr.city || ''}${addr.city && addr.state ? ', ' : ''}${addr.state || ''}${addr.pincode ? ` - ${addr.pincode}` : ''}`,
-        `Phone: ${invoice.customer?.phone || addr.phone || '-'}`,
-        `Email: ${invoice.customer?.email || '-'}`,
+        invoice.customer?.phone || addr.phone ? `Phone: ${invoice.customer?.phone || addr.phone}` : '',
+        invoice.customer?.email ? `Email: ${invoice.customer.email}` : '',
       ]
-        .filter((l) => l && l.trim() && l.trim() !== 'Phone: -')
+        .filter((l) => l && l.trim())
         .join('\n');
 
       doc

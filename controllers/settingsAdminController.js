@@ -525,7 +525,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         id: `exchange-${exOrd._id}-${ts}`,
         title: `${reqType} Request: ${exOrd.orderNumber}`,
         detail: `${exOrd.customerName} — ${reason}`,
-        link: `/admin/exchanges?order=${encodeURIComponent(exOrd.orderNumber)}`,
+        link: `/admin/orders?status=${encodeURIComponent(exOrd.orderStatus)}&order=${encodeURIComponent(exOrd.orderNumber)}`,
         type: 'exchange',
       });
     }

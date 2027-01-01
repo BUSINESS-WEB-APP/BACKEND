@@ -492,6 +492,12 @@ exports.requestReturn = async (req, res, next) => {
     order.orderStatus = 'exchange_requested';
     order.exchangeReason = req.body.reason || 'Size exchange request';
     order.returnReason = order.exchangeReason;
+    if (!order.trackingDetails) {
+      order.trackingDetails = { history: [] };
+    }
+    if (!Array.isArray(order.trackingDetails.history)) {
+      order.trackingDetails.history = [];
+    }
     order.trackingDetails.history.push({
       status: 'exchange_requested',
       note: `Exchange requested: ${order.exchangeReason}`,
@@ -519,12 +525,19 @@ exports.getAllOrdersAdmin = async (req, res, next) => {
     }
 
     const skip = (Math.max(1, Number(page)) - 1) * Number(limit);
-    const [orders, total] = await Promise.all([
+    const [orders, total, exchangeCount] = await Promise.all([
       Order.find(filter).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)).lean(),
       Order.countDocuments(filter),
+      Order.countDocuments({ orderStatus: { $in: ['exchange_requested', 'return_requested'] } }),
     ]);
 
-    res.json({ orders, total, page: Number(page), pages: Math.ceil(total / Number(limit)) });
+    res.json({
+      orders,
+      total,
+      exchangeCount,
+      page: Number(page),
+      pages: Math.ceil(total / Number(limit)),
+    });
   } catch (err) {
     next(err);
   }

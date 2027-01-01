@@ -238,7 +238,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
       salesAgg,
       totalOrders,
       pendingOrders,
-      exchangeRequestsCount,
+      exchangeRequestOrders,
       completedOrders,
       registeredCustomerUsers,
       recentSignups,
@@ -282,9 +282,13 @@ exports.getDashboardAnalytics = async (req, res, next) => {
           ],
         },
       }),
-      Order.countDocuments({
+      Order.find({
         orderStatus: { $in: ['exchange_requested', 'return_requested'] },
-      }),
+      })
+        .sort({ updatedAt: -1 })
+        .limit(10)
+        .select('_id orderNumber customerName exchangeReason returnReason orderStatus updatedAt')
+        .lean(),
       Order.countDocuments({ orderStatus: { $in: ['delivered', 'exchanged'] } }),
       User.find({ role: 'customer' }).select('email createdAt').lean(),
       User.find({ role: 'customer', createdAt: { $gte: sevenDaysAgo } })
@@ -508,6 +512,18 @@ exports.getDashboardAnalytics = async (req, res, next) => {
 
     // Real DB-derived Admin Notifications across all sections
     const notifications = [];
+    for (const exOrd of exchangeRequestOrders) {
+      const reqType = exOrd.orderStatus === 'return_requested' ? 'Return' : 'Exchange';
+      const reason = exOrd.exchangeReason || exOrd.returnReason || 'Size exchange request';
+      const ts = exOrd.updatedAt ? new Date(exOrd.updatedAt).getTime() : '';
+      notifications.push({
+        id: `exchange-${exOrd._id}-${ts}`,
+        title: `${reqType} Request: ${exOrd.orderNumber}`,
+        detail: `${exOrd.customerName} — ${reason}`,
+        link: `/admin/orders?status=${encodeURIComponent(exOrd.orderStatus)}&order=${encodeURIComponent(exOrd.orderNumber)}`,
+        type: 'exchange',
+      });
+    }
     if (pendingOrders > 0) {
       notifications.push({
         id: 'pending-orders',
@@ -515,15 +531,6 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         detail: 'Review and update shipment status or tracking details.',
         link: '/admin/orders',
         type: 'order',
-      });
-    }
-    if (exchangeRequestsCount > 0) {
-      notifications.push({
-        id: 'exchange-requests',
-        title: `${exchangeRequestsCount} Exchange / Return Request(s)`,
-        detail: 'Review pending customer size exchange requests.',
-        link: '/admin/orders',
-        type: 'exchange',
       });
     }
     if (recentSignups.length > 0) {
@@ -585,6 +592,7 @@ exports.getDashboardAnalytics = async (req, res, next) => {
         avgOrderValue: Math.round(salesAgg[0]?.avgOrderValue || 0),
         totalOrders,
         pendingOrders,
+        exchangeRequestsCount: exchangeRequestOrders.length,
         completedOrders,
         totalCustomers,
         totalProducts,
